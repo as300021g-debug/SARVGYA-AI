@@ -4,8 +4,9 @@
 // ============================================================================
 
 import React, { useState, useEffect, useRef } from "react";
-import { Play, Pause, RotateCcw, Sliders, Info, Activity, Zap, CheckCircle2 } from "lucide-react";
+import { Play, Pause, RotateCcw, Sliders, Info, Activity, Zap, CheckCircle2, Sparkles, RefreshCw, ExternalLink, AlertCircle } from "lucide-react";
 import { SimulationConfig } from "./types.ts";
+import { SimpleMarkdownBlock } from "../SimpleMarkdownBlock";
 
 interface ScientificSimulationProps {
   config?: SimulationConfig;
@@ -76,6 +77,45 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
   const [isRunning, setIsRunning] = useState(true);
   const [speedMultiplier, setSpeedMultiplier] = useState(1);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [labInsight, setLabInsight] = useState<{
+    insight: string;
+    sources: Array<{ title: string; uri: string }>;
+    timestamp: string;
+  } | null>(null);
+  const [loadingInsight, setLoadingInsight] = useState(false);
+  const [insightError, setInsightError] = useState<string | null>(null);
+
+  const handleVerifyLabLive = async () => {
+    if (loadingInsight) return;
+    setLoadingInsight(true);
+    setInsightError(null);
+    try {
+      const labType =
+        activeConfig.id === "orbital_velocity"
+          ? "kinetic"
+          : activeConfig.id === "pendulum"
+          ? "physics"
+          : "biochemistry";
+      const res = await fetch("/api/science/lab-insight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ labType, parameters: varValues }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error || !data.insight) {
+        throw new Error(data.error || `Google Search verification failed (HTTP ${res.status})`);
+      }
+      setLabInsight({
+        insight: data.insight,
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        timestamp: data.timestamp || new Date().toISOString(),
+      });
+    } catch (err: any) {
+      setInsightError(err?.message || "Failed to fetch live Google Search simulation verification.");
+    } finally {
+      setLoadingInsight(false);
+    }
+  };
 
   // Reset variables when preset changes
   useEffect(() => {
@@ -84,6 +124,8 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
       init[v.id] = v.defaultValue;
     });
     setVarValues(init);
+    setLabInsight(null);
+    setInsightError(null);
   }, [selectedPresetId, propConfig]);
 
   // Simulation physics loop on 2D Canvas
@@ -313,20 +355,20 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
   }, [activeConfig, varValues]);
 
   return (
-    <div className="w-full border border-slate-800 bg-[#060810] text-slate-200">
+    <div className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#060810] text-slate-800 dark:text-slate-200">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between border-b border-slate-800 p-4">
+      <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 p-4">
         <div>
           <div className="flex items-center space-x-2">
             <span className="h-2 w-2 bg-emerald-500" />
-            <h3 className="font-mono text-sm font-bold uppercase tracking-wider text-slate-100">
+            <h3 className="font-mono text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
               {activeConfig.title}
             </h3>
-            <span className="border border-emerald-500/30 bg-emerald-950/40 px-2 py-0.5 text-[10px] font-mono text-emerald-400">
+            <span className="border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-950/40 px-2 py-0.5 text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
               {activeConfig.subject.toUpperCase()}
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-400">{activeConfig.description}</p>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{activeConfig.description}</p>
         </div>
 
         {/* Preset Selector */}
@@ -338,8 +380,8 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
                 onClick={() => setSelectedPresetId(id)}
                 className={`px-2.5 py-1 border transition-colors ${
                   selectedPresetId === id
-                    ? "border-emerald-500 bg-emerald-950/40 text-emerald-300 font-bold"
-                    : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
+                    ? "border-emerald-500 bg-emerald-500/15 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold"
+                    : "border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                 }`}
               >
                 {PRESET_SIMULATIONS[id].title.split(" ")[0]}
@@ -351,21 +393,21 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
         {/* Left 2 Cols: Simulation Canvas & Controls */}
-        <div className="lg:col-span-2 border-b lg:border-b-0 lg:border-r border-slate-800 p-4 flex flex-col">
+        <div className="lg:col-span-2 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 flex flex-col">
           {/* Canvas */}
-          <div className="relative border border-slate-800 bg-black overflow-hidden flex-1 min-h-[300px]">
+          <div className="relative rounded-lg border border-slate-300 dark:border-slate-800 bg-slate-950 overflow-hidden flex-1 min-h-[300px]">
             <canvas ref={canvasRef} width={640} height={320} className="w-full h-full block" />
           </div>
 
           {/* Playback Toolbar */}
-          <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-800/80 font-mono text-xs">
+          <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-200 dark:border-slate-800/80 font-mono text-xs">
             <div className="flex items-center space-x-2">
               <button
                 onClick={() => setIsRunning(!isRunning)}
                 className={`flex items-center space-x-1.5 px-3 py-1.5 border ${
                   isRunning
-                    ? "border-amber-500/50 bg-amber-950/30 text-amber-300"
-                    : "border-emerald-500/50 bg-emerald-950/30 text-emerald-300"
+                    ? "border-amber-500/50 bg-amber-500/10 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300"
+                    : "border-emerald-500/50 bg-emerald-500/10 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"
                 }`}
               >
                 {isRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -380,14 +422,14 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
                   });
                   setVarValues(init);
                 }}
-                className="flex items-center space-x-1 px-2.5 py-1.5 border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+                className="flex items-center space-x-1 px-2.5 py-1.5 border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>RESET</span>
               </button>
             </div>
 
-            <div className="flex items-center space-x-1 text-[11px] text-slate-400">
+            <div className="flex items-center space-x-1 text-[11px] text-slate-600 dark:text-slate-400">
               <span className="text-slate-500">SPEED:</span>
               {[0.5, 1, 2].map((s) => (
                 <button
@@ -395,8 +437,8 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
                   onClick={() => setSpeedMultiplier(s)}
                   className={`px-2 py-0.5 border ${
                     speedMultiplier === s
-                      ? "border-emerald-500 bg-emerald-950/40 text-emerald-300 font-bold"
-                      : "border-slate-800 bg-slate-900 text-slate-500"
+                      ? "border-emerald-500 bg-emerald-500/15 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold"
+                      : "border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-500"
                   }`}
                 >
                   {s}x
@@ -409,8 +451,8 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
         {/* Right Col: Sliders & Live Mathematical Telemetry */}
         <div className="p-4 space-y-4 font-mono">
           <div>
-            <div className="flex items-center space-x-1.5 text-xs font-bold uppercase text-slate-300 mb-3">
-              <Sliders className="h-3.5 w-3.5 text-emerald-400" />
+            <div className="flex items-center space-x-1.5 text-xs font-bold uppercase text-slate-800 dark:text-slate-300 mb-3">
+              <Sliders className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>DYNAMIC PARAMETERS</span>
             </div>
 
@@ -418,8 +460,8 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
               {activeConfig.variables.map((v) => (
                 <div key={v.id} className="space-y-1">
                   <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">{v.label}</span>
-                    <span className="text-emerald-400 font-bold">
+                    <span className="text-slate-600 dark:text-slate-400">{v.label}</span>
+                    <span className="text-emerald-700 dark:text-emerald-400 font-bold">
                       {varValues[v.id]} {v.unit}
                     </span>
                   </div>
@@ -432,7 +474,7 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
                     onChange={(e) =>
                       setVarValues({ ...varValues, [v.id]: parseFloat(e.target.value) })
                     }
-                    className="w-full accent-emerald-500 cursor-pointer bg-slate-800"
+                    className="w-full accent-emerald-500 cursor-pointer bg-slate-200 dark:bg-slate-800"
                   />
                 </div>
               ))}
@@ -440,35 +482,82 @@ export const ScientificSimulation: React.FC<ScientificSimulationProps> = ({
           </div>
 
           {/* Computed Physical Telemetry */}
-          <div className="pt-3 border-t border-slate-800">
-            <div className="text-[11px] font-bold uppercase text-slate-400 mb-2">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
               REAL-TIME FORMULA TELEMETRY
             </div>
             <div className="space-y-1.5">
               {computedMetrics.map((m, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between p-2 border border-slate-800/80 bg-slate-950/60 text-xs"
+                  className="flex items-center justify-between p-2 border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/60 text-xs"
                 >
-                  <span className="text-slate-400 text-[11px]">{m.label}</span>
-                  <span className="text-cyan-300 font-bold">{m.value}</span>
+                  <span className="text-slate-600 dark:text-slate-400 text-[11px]">{m.label}</span>
+                  <span className="text-cyan-700 dark:text-cyan-300 font-bold">{m.value}</span>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Formula Attribution */}
-          <div className="p-2.5 border border-slate-800 bg-slate-950/40 text-[11px]">
-            <div className="text-slate-400 font-bold flex items-center space-x-1 mb-1">
-              <Info className="h-3 w-3 text-emerald-400" />
+          <div className="p-2.5 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-[11px] space-y-2">
+            <div className="text-slate-600 dark:text-slate-400 font-bold flex items-center space-x-1">
+              <Info className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
               <span>MATHEMATICAL PRINCIPLE:</span>
             </div>
-            <div className="text-emerald-300 font-mono text-[10px] break-words">
+            <div className="text-emerald-700 dark:text-emerald-300 font-mono text-[10px] break-words">
               {activeConfig.formulaDescription}
             </div>
+            <button
+              type="button"
+              onClick={handleVerifyLabLive}
+              disabled={loadingInsight}
+              className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-sans font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              {loadingInsight ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              <span>{loadingInsight ? "Verifying via Google Search..." : "Verify Theory & Constants (Google Search)"}</span>
+            </button>
           </div>
         </div>
       </div>
+
+      {insightError && (
+        <div className="m-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{insightError}</span>
+        </div>
+      )}
+
+      {labInsight && (
+        <div className="border-t border-slate-200 dark:border-slate-800 p-4 space-y-3 bg-slate-50/60 dark:bg-slate-950/60 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Live Google Search Verification ({activeConfig.title})</span>
+            </div>
+            <span className="font-mono text-[10px] text-slate-500">
+              {new Date(labInsight.timestamp).toLocaleTimeString()}
+            </span>
+          </div>
+          <SimpleMarkdownBlock text={labInsight.insight} />
+          {labInsight.sources.length > 0 && (
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] flex items-center gap-2 flex-wrap">
+              <span className="font-semibold text-emerald-700 dark:text-emerald-300">Verified Sources:</span>
+              {labInsight.sources.map((s, idx) => (
+                <a
+                  key={idx}
+                  href={s.uri}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                >
+                  {s.title} <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

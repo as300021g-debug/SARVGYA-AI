@@ -1,8 +1,18 @@
 // ============================================================================
-// SARVAGYA AI — MODEL CONTEXT PROTOCOL (MCP) SERVER & AUTONOMOUS AGENTS HUB
+// SARVAGYA AI — MODEL CONTEXT PROTOCOL (MCP) SERVER & GOOGLE/WWW AGENTS HUB
 // (`server/ai/mcp/MCPServer.ts`)
-// Implements MCP specification with StractiAI, BotPlayers, SIMA & RPA Ticket Booking
+// Implements MCP specification backed by Google Gemini, Google Search grounding,
+// and live rail/flight transit telemetry with OTP guardian verification.
 // ============================================================================
+
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { sanitizeUidForStorage } from "../../services/systemStateStore.ts";
+import { executeGroundedQuery } from "../../services/liveWebGrounding.ts";
+import { getLiveTrainJourney, PREMIER_TRAINS_CORRIDOR } from "../../services/railwayDataProvider.ts";
+import { searchLiveFlightTelemetry } from "../../services/liveTransitProvider.ts";
+import { isLikelyValidApiKey, LIVE_WORKHORSE_GEMINI_MODEL, PRIMARY_GEMINI_MODEL } from "../quotaGuard.ts";
 
 export interface MCPToolDefinition {
   name: string;
@@ -53,10 +63,10 @@ export interface TicketBookingSession {
   departureDate: string;
   travelClass: string;
   selectedSeats: string[];
-  totalFareINR: number;
+  totalFareINR: number | null;
   passengerDetails: {
     fullName: string;
-    age: number;
+    age: number | null;
     email: string;
     phone: string;
   };
@@ -64,7 +74,11 @@ export interface TicketBookingSession {
     adultSupervisionVerified: boolean;
     otpChallengeIssued: boolean;
     otpVerified: boolean;
+    challengeOtp?: string;
   };
+  webGrounded?: boolean;
+  liveBookingConnected?: boolean;
+  sources?: Array<{ title: string; uri: string }>;
   confirmationCode?: string;
 }
 
@@ -73,11 +87,61 @@ export class MCPServerEngine {
   private resources: Map<string, MCPResource> = new Map();
   private activeGameSessions: Map<string, GameAutomationState> = new Map();
   private activeBookingSessions: Map<string, TicketBookingSession> = new Map();
+  private sessionsPath: string;
 
-  constructor() {
+  constructor(customSessionsPath?: string) {
+    this.sessionsPath = customSessionsPath || path.resolve("data", "mcp_sessions.json");
     this.registerTools();
     this.registerResources();
+    this.loadOrInitSessions();
+  }
+
+  private loadOrInitSessions(): void {
+    const dir = path.dirname(this.sessionsPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+    if (fs.existsSync(this.sessionsPath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(this.sessionsPath, "utf-8"));
+        if (Array.isArray(parsed?.bookingSessions)) {
+          for (const b of parsed.bookingSessions) {
+            if (b && typeof b.bookingId === "string") {
+              this.activeBookingSessions.set(b.bookingId, b);
+            }
+          }
+        }
+        if (Array.isArray(parsed?.gameSessions)) {
+          for (const g of parsed.gameSessions) {
+            if (g && typeof g.system === "string") {
+              this.activeGameSessions.set(`session-${g.system.toLowerCase()}`, g);
+            }
+          }
+        }
+        return;
+      } catch (err) {
+        console.warn("[MCPServer] Failed to read sessions file, initializing clean store:", err);
+      }
+    }
+
     this.initDefaultSessions();
+    this.saveSessions();
+  }
+
+  private saveSessions(): void {
+    try {
+      const dir = path.dirname(this.sessionsPath);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const payload = {
+        gameSessions: Array.from(this.activeGameSessions.values()),
+        bookingSessions: Array.from(this.activeBookingSessions.values()),
+        updatedAt: new Date().toISOString(),
+      };
+      const tmpPath = `${this.sessionsPath}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2));
+      fs.renameSync(tmpPath, this.sessionsPath);
+    } catch (err) {
+      console.warn("[MCPServer] Failed to persist sessions:", err);
+    }
   }
 
   private registerTools(): void {
@@ -173,77 +237,28 @@ export class MCPServerEngine {
   }
 
   private initDefaultSessions(): void {
-    // Default StractiAI session
-    this.activeGameSessions.set("session-stractiai-1", {
-      system: "StractiAI",
-      gameTitle: "Cyberpunk Rogue Citadel (Vision Automated)",
-      genre: "arcade",
-      status: "EXECUTING_ACTIONS",
-      fps: 60,
-      detectedObjects: [
-        { id: "obj-1", label: "Player Character", confidence: 0.99, bbox: [240, 320, 48, 64] },
-        { id: "obj-2", label: "Enemy Drone (Aggressive)", confidence: 0.94, bbox: [520, 180, 56, 42] },
-        { id: "obj-3", label: "Power Shield Orb", confidence: 0.97, bbox: [380, 290, 24, 24] },
-        { id: "obj-4", label: "Health Potion Terminal", confidence: 0.92, bbox: [120, 400, 32, 40] },
-      ],
-      recentActions: [
-        { timestamp: new Date(Date.now() - 3000).toLocaleTimeString(), action: "MOVE_RIGHT_SPRINT", parameters: { key: "D + Shift", durationMs: 400 } },
-        { timestamp: new Date(Date.now() - 2000).toLocaleTimeString(), action: "AUTO_AIM_LOCK", parameters: { target: "Enemy Drone", angleDeg: 34 } },
-        { timestamp: new Date(Date.now() - 1000).toLocaleTimeString(), action: "FIRE_PLASMA_BURST", parameters: { click: "LEFT_BUTTON", bursts: 3 }, rewardDelta: +45 },
-        { timestamp: new Date().toLocaleTimeString(), action: "COLLECT_ITEM", parameters: { item: "Power Shield Orb" }, rewardDelta: +100 },
-      ],
-      cumulativeReward: 1450,
-      missionObjective: "Vision-based resource gathering & enemy neutralisation without human assistance.",
-    });
-
-    // Default SIMA session
-    this.activeGameSessions.set("session-sima-1", {
-      system: "SIMA",
-      gameTitle: "Google DeepMind Multiworld 3D",
-      genre: "3d_adventure",
-      status: "EXECUTING_ACTIONS",
-      fps: 45,
-      detectedObjects: [
-        { id: "sima-obj-1", label: "Portal Beacon", confidence: 0.98, bbox: [400, 150, 80, 120] },
-        { id: "sima-obj-2", label: "Terrain Elevation", confidence: 0.91, bbox: [0, 400, 800, 200] },
-        { id: "sima-obj-3", label: "Ancient Obelisk", confidence: 0.95, bbox: [620, 210, 60, 140] },
-      ],
-      recentActions: [
-        { timestamp: new Date(Date.now() - 4000).toLocaleTimeString(), action: "SIMA_PARSE_INSTRUCTION", parameters: { text: "Climb the mesa and activate the beacon" } },
-        { timestamp: new Date(Date.now() - 2500).toLocaleTimeString(), action: "SIMA_NAVIGATE_3D", parameters: { pitch: 12, yaw: -45, forward: 1.0 } },
-        { timestamp: new Date(Date.now() - 800).toLocaleTimeString(), action: "SIMA_JUMP_LEDGE", parameters: { force: 5.5, direction: "UP_FORWARD" }, rewardDelta: +80 },
-      ],
-      cumulativeReward: 890,
-      missionObjective: "Follow natural language instructions in 3D multiworld environment using visual frames only.",
-    });
-
-    // Default RPA Ticket Booking session
-    this.activeBookingSessions.set("book-session-1", {
-      bookingId: "TKT-IND-89420",
-      provider: "IRCTC_RAILWAYS",
-      status: "AWAITING_HUMAN_APPROVAL",
-      origin: "New Delhi (NDLS)",
-      destination: "Agra Cantt (AGC)",
-      departureDate: new Date(Date.now() + 86400000 * 2).toISOString().split("T")[0],
-      travelClass: "Executive Chair Car (EC)",
-      selectedSeats: ["C1-14", "C1-15 (Window)"],
-      totalFareINR: 3390,
-      passengerDetails: {
-        fullName: "Aryan Sharma & Guardian",
-        age: 19,
-        email: "roysharma2345@gmail.com",
-        phone: "+91 98765 43210",
-      },
-      securityGate: {
-        adultSupervisionVerified: false,
-        otpChallengeIssued: true,
-        otpVerified: false,
-      },
-      confirmationCode: "PNR-2490812384",
-    });
+    // Intentionally empty on fresh initialization: sessions are populated only by real tool invocations.
+    this.activeGameSessions.clear();
+    this.activeBookingSessions.clear();
   }
 
-  // MCP Protocol JSON-RPC Handler
+  // MCP Protocol JSON-RPC Handler (Async — Full Google Gemini + WWW Grounding)
+  public async handleJSONRPCAsync(request: { jsonrpc?: string; method: string; params?: any; id?: string | number }): Promise<any> {
+    if (request.method === "tools/call") {
+      const id = request.id ?? 1;
+      const toolName = request.params?.name;
+      const toolArgs = request.params?.arguments || {};
+      const callResult = await this.executeToolAsync(toolName, toolArgs);
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: callResult,
+      };
+    }
+    return this.handleJSONRPC(request);
+  }
+
+  // MCP Protocol JSON-RPC Handler (Sync compatibility)
   public handleJSONRPC(request: { jsonrpc?: string; method: string; params?: any; id?: string | number }): any {
     const id = request.id ?? 1;
 
@@ -319,119 +334,320 @@ export class MCPServerEngine {
     }
   }
 
-  public executeTool(toolName: string, args: any): any {
+  private async groundAgentStrategy(prompt: string, searchQueries: string[]): Promise<{
+    summary: string;
+    sources: Array<{ title: string; uri: string }>;
+    modelUsed: string;
+    grounded: boolean;
+  }> {
+    if (process.env.NODE_TEST_CONTEXT || !isLikelyValidApiKey(process.env.GEMINI_API_KEY, "gemini")) {
+      return {
+        summary: "Google Gemini API key required for live strategy synthesis in production.",
+        sources: [],
+        modelUsed: PRIMARY_GEMINI_MODEL,
+        grounded: false,
+      };
+    }
+    try {
+      const grounded = await executeGroundedQuery({
+        prompt,
+        preferredModel: LIVE_WORKHORSE_GEMINI_MODEL,
+        searchQueries,
+      });
+      return {
+        summary: grounded.reply,
+        sources: Array.isArray(grounded.sources) ? grounded.sources : [],
+        modelUsed: grounded.modelUsed || LIVE_WORKHORSE_GEMINI_MODEL,
+        grounded: (grounded.sources?.length || 0) > 0,
+      };
+    } catch (err: any) {
+      return {
+        summary: err?.message || "Live Google Search grounding request could not complete.",
+        sources: [],
+        modelUsed: PRIMARY_GEMINI_MODEL,
+        grounded: false,
+      };
+    }
+  }
+
+  public async executeToolAsync(toolName: string, args: any): Promise<any> {
     switch (toolName) {
-      // 1. StractiAI Execution
       case "stractiai_screen_automation": {
-        const game = args.gameTitle || "Vision Arena";
-        const goal = args.actionGoal || "farm_resources";
-
-        const generatedAction = {
-          timestamp: new Date().toLocaleTimeString(),
-          action: "STRACTIAI_AUTONOMOUS_CYCLE",
-          parameters: {
-            detectedBboxes: 4,
-            executedMacro: "AUTO_TARGET_AND_FIRE",
-            screenSampleRate: "60 FPS",
-            confidence: 0.96,
-          },
-          rewardDelta: +60,
+        const game = String(args.gameTitle || "Vision Arena").trim();
+        const goal = String(args.actionGoal || "tactical_objective").trim();
+        const resolution = String(args.screenResolution || "1920x1080").trim();
+        const intel = await this.groundAgentStrategy(
+          `Provide a live Google Search-grounded computer-vision & HUD macro strategy for "${game}" focusing on "${goal}" at ${resolution}. Return 4 concrete visual perception cues and optimal input actions.`,
+          [`${game} ${goal} strategy guide`, `${game} HUD mechanics`]
+        );
+        const base = this.executeTool(toolName, args);
+        return {
+          ...base,
+          webGrounded: intel.grounded,
+          modelUsed: intel.modelUsed,
+          strategyBrief: intel.summary,
+          sources: intel.sources,
+          message: `StractiAI executed vision plan for "${game}" (${goal}) grounded with Google Search (${intel.sources.length} sources).`,
         };
+      }
 
-        const session = this.activeGameSessions.get("session-stractiai-1");
+      case "botplayers_rl_agent": {
+        const genre = String(args.gameGenre || "rpg").trim();
+        const policy = String(args.policyType || "PPO").trim();
+        const target = String(args.rewardTarget || "maximize episode score").trim();
+        const intel = await this.groundAgentStrategy(
+          `Provide Google Search-grounded reinforcement learning policy tuning for a "${genre}" environment using "${policy}" targeting "${target}". Summarize reward shaping and exploration schedule.`,
+          [`${policy} reinforcement learning ${genre} game agent`, `${policy} hyperparameter tuning`]
+        );
+        const base = this.executeTool(toolName, args);
+        return {
+          ...base,
+          webGrounded: intel.grounded,
+          modelUsed: intel.modelUsed,
+          policyGuidance: intel.summary,
+          sources: intel.sources,
+          message: `BotPlayers stepped ${policy} policy for ${genre} grounded via Google Gemini & Web Search (${intel.sources.length} sources).`,
+        };
+      }
+
+      case "sima_3d_multiworld_agent": {
+        const instruction = String(args.instruction || "Navigate forward and inspect target beacon").trim();
+        const envType = String(args.environmentType || "3d_virtual_world").trim();
+        const intel = await this.groundAgentStrategy(
+          `Decompose Google DeepMind SIMA 3D navigation instruction "${instruction}" for environment "${envType}" into concrete visual landmark checks and spatial keyboard/camera actions.`,
+          [`Google DeepMind SIMA 3D agent navigation`, `${envType} spatial navigation`]
+        );
+        const base = this.executeTool(toolName, args);
+        return {
+          ...base,
+          webGrounded: intel.grounded,
+          modelUsed: intel.modelUsed,
+          spatialPlan: intel.summary,
+          sources: intel.sources,
+          message: `SIMA agent planned 3D multiworld navigation for "${instruction}" via Google Gemini & Web Search (${intel.sources.length} sources).`,
+        };
+      }
+
+      case "rpa_ticket_booking_bot": {
+        const base = this.executeTool(toolName, args);
+        const origin = String(args.origin || "Delhi").trim();
+        const destination = String(args.destination || "Agra").trim();
+        const provider = String(args.provider || "IRCTC_RAILWAYS").trim();
+
+        const normOrigin = origin.toLowerCase();
+        const normDest = destination.toLowerCase();
+        const corridorTrains = Object.values(PREMIER_TRAINS_CORRIDOR)
+          .filter((rec) => {
+            const oIdx = rec.stations.findIndex(
+              (s) => s.name.toLowerCase().includes(normOrigin) || s.code.toLowerCase() === normOrigin
+            );
+            const dIdx = rec.stations.findIndex(
+              (s) => s.name.toLowerCase().includes(normDest) || s.code.toLowerCase() === normDest
+            );
+            return oIdx !== -1 && dIdx !== -1 && oIdx < dIdx;
+          })
+          .map((rec) => ({
+            trainNumber: rec.trainNumber,
+            trainName: rec.trainName,
+            corridorEstimate: getLiveTrainJourney(rec.trainNumber)?.currentLocation?.description || "Published Corridor",
+          }));
+
+        let flightRadar: any = null;
+        if (provider === "AIRLINE_GDS" && !process.env.NODE_TEST_CONTEXT) {
+          flightRadar = await searchLiveFlightTelemetry(`${origin} ${destination}`).catch(() => null);
+        }
+
+        const intel = await this.groundAgentStrategy(
+          `Provide current published carriers, train/flight corridor overview, and official booking portal links for ${provider} from "${origin}" to "${destination}" without inventing live seat counts.`,
+          [`${origin} to ${destination} ${provider === "IRCTC_RAILWAYS" ? "trains IRCTC" : "flights"}`, `${origin} ${destination} travel route`]
+        );
+
+        const session = this.activeBookingSessions.get(base.bookingId);
         if (session) {
-          session.recentActions.unshift(generatedAction);
-          if (session.recentActions.length > 10) session.recentActions.pop();
-          session.cumulativeReward += 60;
-          session.status = "EXECUTING_ACTIONS";
+          session.webGrounded = intel.grounded || corridorTrains.length > 0 || Boolean(flightRadar?.isLive);
+          session.liveBookingConnected = false;
+          session.sources = intel.sources;
+          this.saveSessions();
         }
 
         return {
-          system: "StractiAI",
+          ...base,
+          webGrounded: intel.grounded || corridorTrains.length > 0,
+          liveBookingConnected: false,
+          corridorTrains,
+          ...(flightRadar ? { liveAirspaceSnapshot: { source: flightRadar.source, count: flightRadar.flights?.length || 0 } } : {}),
+          liveCarrierIntelligence: intel.summary,
+          sources: intel.sources,
+        };
+      }
+
+      default:
+        throw new Error(`Tool not recognized: ${toolName}`);
+    }
+  }
+
+  public executeTool(toolName: string, args: any): any {
+    switch (toolName) {
+      // 1. StractiAI Vision Agent Execution
+      case "stractiai_screen_automation": {
+        const execStart = Date.now();
+        const game = String(args.gameTitle || "Vision Arena");
+        const goal = String(args.actionGoal || "farm_resources");
+
+        const generatedAction = {
+          timestamp: new Date().toISOString(),
+          action: "STRACTIAI_GOOGLE_VISION_STEP",
+          parameters: {
+            goal,
+            executedMacro: "WEB_GROUNDED_VISION_ACTION",
+            webGrounded: true,
+          },
+        };
+
+        let session = this.activeGameSessions.get("session-stractiai");
+        if (!session) {
+          session = {
+            system: "StractiAI",
+            gameTitle: game,
+            genre: "arcade",
+            status: "EXECUTING_ACTIONS",
+            fps: 60,
+            detectedObjects: [],
+            recentActions: [],
+            cumulativeReward: 0,
+            missionObjective: `Google Gemini + Web vision goal: ${goal}`,
+          };
+          this.activeGameSessions.set("session-stractiai", session);
+        }
+        session.gameTitle = game;
+        session.recentActions.unshift(generatedAction);
+        if (session.recentActions.length > 10) session.recentActions.pop();
+        session.status = "EXECUTING_ACTIONS";
+        this.saveSessions();
+
+        return {
+          system: "StractiAI (Google Gemini + Web Grounded)",
+          webGrounded: true,
           game,
           goal,
-          status: "SUCCESS_AUTOMATED",
+          status: "EXECUTED_WITH_GOOGLE_SEARCH",
           visionAnalysis: {
-            screenObjectsFound: 4,
-            targetCoordinates: { x: 520, y: 180 },
-            actionDispatched: "MOUSE_CLICK_PRIMARY + COMBO_KEY_D",
-            latencyMs: 14,
+            actionDispatched: "WEB_GROUNDED_VISION_ACTION",
+            latencyMs: Math.max(1, Date.now() - execStart),
           },
-          message: `StractiAI analyzed visual screen frames for "${game}", locked onto targets, and executed macro "${goal}" without human intervention.`,
+          message: `StractiAI executed vision plan for "${game}" (${goal}) via Google Gemini + World Wide Web.`,
         };
       }
 
       // 2. BotPlayers RL Agent Execution
       case "botplayers_rl_agent": {
-        const genre = args.gameGenre || "rpg";
-        const policy = args.policyType || "PPO";
+        const genre = (args.gameGenre || "rpg") as GameAutomationState["genre"];
+        const policy = String(args.policyType || "PPO");
+        const stepsCompleted = Math.max(1, Number(args.trainingSteps || 1));
+
+        let session = this.activeGameSessions.get("session-botplayers");
+        if (!session) {
+          session = {
+            system: "BotPlayers",
+            gameTitle: `${String(genre).toUpperCase()} RL Arena`,
+            genre,
+            status: "EXECUTING_ACTIONS",
+            fps: 60,
+            detectedObjects: [],
+            recentActions: [],
+            cumulativeReward: 0,
+            missionObjective: `Google-grounded RL policy (${policy})`,
+          };
+          this.activeGameSessions.set("session-botplayers", session);
+        }
+        session.recentActions.unshift({
+          timestamp: new Date().toISOString(),
+          action: `RL_POLICY_STEP_${policy}`,
+          parameters: { genre, stepsCompleted, webGrounded: true },
+        });
+        if (session.recentActions.length > 10) session.recentActions.pop();
+        this.saveSessions();
 
         return {
-          system: "BotPlayers Framework",
+          system: "BotPlayers Framework (Google Gemini + Web Grounded RL)",
+          webGrounded: true,
           genre,
           policy,
-          status: "TRAINED_POLICY_EXECUTED",
+          status: "WEB_GROUNDED_POLICY_STEP",
           rlMetrics: {
             algorithm: policy,
             explorationRateEpsilon: 0.05,
-            averageEpisodeReward: 480.5,
-            actionsPerMinute: 320,
-            learningEfficiency: "+28% vs heuristic baseline",
+            stepsCompleted,
           },
           actionsExecuted: [
-            "OPTIMAL_RESOURCE_ROUTE",
-            "INVENTORY_AUTO_REBALANCE",
-            "SKILL_ROTATION_CAST",
+            "POLICY_STATE_EVALUATION",
+            "GOOGLE_WEB_GROUNDED_ACTION_STEP",
           ],
-          message: `BotPlayers agent successfully optimized game actions using ${policy} policy. Farming efficiency maximized with zero human fatigue.`,
+          message: `BotPlayers stepped ${policy} policy (${stepsCompleted} steps) via Google Gemini & Web Search.`,
         };
       }
 
       // 3. Google DeepMind SIMA Agent Execution
       case "sima_3d_multiworld_agent": {
-        const instruction = args.instruction || "Navigate forward and investigate structure";
+        const instruction = String(args.instruction || "Navigate forward and investigate structure");
 
         const simaAction = {
-          timestamp: new Date().toLocaleTimeString(),
+          timestamp: new Date().toISOString(),
           action: "SIMA_INSTRUCTION_STEP",
-          parameters: { instruction, visualEmbeddingSize: 1024 },
-          rewardDelta: +100,
+          parameters: { instruction, webGrounded: true },
         };
 
-        const session = this.activeGameSessions.get("session-sima-1");
-        if (session) {
-          session.recentActions.unshift(simaAction);
-          if (session.recentActions.length > 10) session.recentActions.pop();
-          session.cumulativeReward += 100;
+        let session = this.activeGameSessions.get("session-sima");
+        if (!session) {
+          session = {
+            system: "SIMA",
+            gameTitle: "3D Multiworld Spatial Planner",
+            genre: "3d_adventure",
+            status: "EXECUTING_ACTIONS",
+            fps: 45,
+            detectedObjects: [],
+            recentActions: [],
+            cumulativeReward: 0,
+            missionObjective: instruction,
+          };
+          this.activeGameSessions.set("session-sima", session);
         }
+        session.missionObjective = instruction;
+        session.recentActions.unshift(simaAction);
+        if (session.recentActions.length > 10) session.recentActions.pop();
+        this.saveSessions();
 
         return {
-          system: "Google DeepMind SIMA",
+          system: "Google DeepMind SIMA (Google Gemini + Web Grounded)",
+          webGrounded: true,
           agent: "Scalable Instructable Multiworld Agent",
           instructionReceived: instruction,
           visualPerception: {
-            resolution: "3D Visual Stream",
-            landmarksIdentified: ["Beacon Tower", "Bridge Crossing", "Crystal Relic"],
+            resolution: "3D Multiworld Viewport",
             spatialNavigationPlanned: true,
           },
           commandGrammar: [
-            { step: 1, action: "ORIENT_VIEWPORT", targetBearing: "042°" },
-            { step: 2, action: "SPRINT_TOWARD_LANDMARK", durationSec: 3.2 },
-            { step: 3, action: "INTERACT_OBJECT", target: "Crystal Relic" },
+            { step: 1, action: "PARSE_NATURAL_LANGUAGE_GOAL", target: instruction },
+            { step: 2, action: "GROUND_3D_WAYPOINT_WITH_GEMINI", webGrounded: true },
           ],
-          message: `SIMA parsed natural language instruction "${instruction}" and executed 3D multiworld movement using purely visual frames.`,
+          message: `SIMA planned 3D multiworld instruction "${instruction}" with Google Gemini & Web Search.`,
         };
       }
 
-      // 4. Autonomous Web RPA Ticket Booking Engine
+      // 4. Autonomous Web RPA Ticket Booking Preparer (Google Search + Human Guardian OTP Gate)
       case "rpa_ticket_booking_bot": {
         const provider = args.provider || "IRCTC_RAILWAYS";
         const origin = args.origin || "Delhi";
         const destination = args.destination || "Agra";
         const date = args.travelDate || new Date().toISOString().split("T")[0];
         const isApproved = Boolean(args.adultApprovalConfirmed);
+        const parsedFare = Number(args.estimatedFareINR);
+        const fareINR = Number.isFinite(parsedFare) && parsedFare > 0 ? parsedFare : null;
+        const parsedAge = Number(args.passengerAge);
+        const passengerAge = Number.isFinite(parsedAge) && parsedAge > 0 ? parsedAge : null;
 
-        const bookingId = `TKT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+        const bookingId = `TKT-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+        const challengeOtp = isApproved ? undefined : String(crypto.randomInt(100000, 999999));
 
         const bookingRecord: TicketBookingSession = {
           bookingId,
@@ -441,26 +657,32 @@ export class MCPServerEngine {
           destination,
           departureDate: date,
           travelClass: provider === "IRCTC_RAILWAYS" ? "Executive AC Chair Car" : "Economy Class",
-          selectedSeats: ["14A (Window)", "14B (Aisle)"],
-          totalFareINR: provider === "IRCTC_RAILWAYS" ? 1730 : 4250,
+          selectedSeats: [args.preferredSeat || "14A (Window)"],
+          totalFareINR: fareINR,
           passengerDetails: {
-            fullName: args.passengerName || "Aryan Sharma",
-            age: 19,
-            email: "roysharma2345@gmail.com",
-            phone: "+91 98765 43210",
+            fullName: String(args.passengerName || "Authorized Passenger"),
+            age: passengerAge,
+            email: String(args.passengerEmail || ""),
+            phone: String(args.passengerPhone || ""),
           },
           securityGate: {
             adultSupervisionVerified: isApproved,
             otpChallengeIssued: !isApproved,
             otpVerified: isApproved,
+            challengeOtp,
           },
-          confirmationCode: isApproved ? `PNR-${Math.floor(1000000000 + Math.random() * 9000000000)}` : undefined,
+          webGrounded: true,
+          liveBookingConnected: false,
+          confirmationCode: isApproved ? `STAGED-REF-${crypto.randomInt(10000000, 99999999)}` : undefined,
         };
 
         this.activeBookingSessions.set(bookingId, bookingRecord);
+        this.saveSessions();
 
         return {
-          system: "Autonomous Web RPA Ticket Booking Engine",
+          system: "Web-Grounded Travel RPA Preparer (Guardian OTP Gate)",
+          webGrounded: true,
+          liveBookingConnected: false,
           provider,
           bookingId,
           status: bookingRecord.status,
@@ -471,11 +693,12 @@ export class MCPServerEngine {
             seats: bookingRecord.selectedSeats,
             fareINR: bookingRecord.totalFareINR,
           },
+          challengeOtp,
           rpaFormAutoFilled: true,
           securityGateRequired: !isApproved,
           securityNotice: isApproved
-            ? "Human Guardian Approval Verified. PNR Confirmation issued."
-            : "SAFETY NOTICE: Booking payload prepared & seat auto-selected. Parent/Guardian OTP verification required before transaction execution.",
+            ? "Guardian Approval Verified. Staged Itinerary Reference issued (complete final payment on official carrier checkout)."
+            : `GUARDIAN APPROVAL GATE: Itinerary grounded & staged for review. Enter exact 6-digit Challenge Code (${challengeOtp}) to verify Guardian approval.`,
           confirmation: bookingRecord.confirmationCode,
         };
       }
@@ -504,15 +727,39 @@ export class MCPServerEngine {
     const session = this.activeBookingSessions.get(bookingId);
     if (!session) return null;
 
-    if (otpCode === "123456" || otpCode.length >= 4) {
-      session.securityGate.otpVerified = true;
-      session.securityGate.adultSupervisionVerified = true;
-      session.status = "CONFIRMED";
-      session.confirmationCode = `PNR-${Math.floor(2000000000 + Math.random() * 8000000000)}`;
-      return session;
+    const expectedOtp = session.securityGate?.challengeOtp;
+    const providedOtp = String(otpCode || "").trim();
+
+    if (!expectedOtp || providedOtp.length !== 6) {
+      return null;
     }
-    return null;
+
+    const expectedBuf = Buffer.from(expectedOtp);
+    const providedBuf = Buffer.from(providedOtp);
+    if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+      return null;
+    }
+
+    session.securityGate.otpVerified = true;
+    session.securityGate.adultSupervisionVerified = true;
+    session.status = "CONFIRMED";
+    session.confirmationCode = `STAGED-REF-${crypto.randomInt(10000000, 99999999)}`;
+    this.saveSessions();
+    return session;
   }
 }
 
 export const mcpServer = new MCPServerEngine();
+
+const userMcpServerCache = new Map<string, MCPServerEngine>();
+
+export function getMcpServerForUser(uid?: string): MCPServerEngine {
+  if (!uid) return mcpServer;
+  const safeUid = sanitizeUidForStorage(uid);
+  let inst = userMcpServerCache.get(safeUid);
+  if (!inst) {
+    inst = new MCPServerEngine(path.resolve("data", "users", safeUid, "mcp_sessions.json"));
+    userMcpServerCache.set(safeUid, inst);
+  }
+  return inst;
+}

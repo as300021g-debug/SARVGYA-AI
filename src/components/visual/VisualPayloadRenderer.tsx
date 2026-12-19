@@ -43,7 +43,7 @@ export const VisualPayloadRenderer: React.FC<VisualPayloadRendererProps> = ({
           <DataTable
             title={payload.title}
             description={payload.description}
-            columns={payload.config?.columns || Object.keys(payload.data?.[0] || {}).map((k) => ({ key: k, label: k }))}
+            columns={payload.config?.columns || Object.keys(payload.data?.[0] || {}).map((k) => ({ key: k, header: k }))}
             data={payload.data || []}
           />
         )}
@@ -182,7 +182,7 @@ export const VisualPayloadRenderer: React.FC<VisualPayloadRendererProps> = ({
                 href={s.uri}
                 target="_blank"
                 rel="noreferrer"
-                className="border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-cyan-400 hover:text-cyan-300"
+                className="rounded border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300"
               >
                 {s.title || s.uri}
               </a>

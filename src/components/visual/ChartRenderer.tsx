@@ -74,7 +74,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                   x={padding.left - 8}
                   y={y + barHeight / 2 + 4}
                   textAnchor="end"
-                  className="text-[10px] fill-slate-400 font-mono"
+                  className="text-[10px] fill-slate-600 dark:fill-slate-400 font-mono"
                 >
                   {d.label.length > 10 ? d.label.slice(0, 9) + "…" : d.label}
                 </text>
@@ -91,7 +91,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 <text
                   x={x + barW + 6}
                   y={y + barHeight / 2 + 4}
-                  className="text-[11px] fill-slate-300 font-mono font-semibold"
+                  className="text-[11px] fill-slate-700 dark:fill-slate-300 font-mono font-semibold"
                 >
                   {d.value} {unit}
                 </text>
@@ -119,7 +119,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 y1={y}
                 x2={chartWidth - padding.right}
                 y2={y}
-                stroke="#1e293b"
+                className="stroke-slate-200 dark:stroke-slate-800"
                 strokeDasharray="3 3"
               />
               <text
@@ -158,7 +158,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 x={x + barWidth / 2}
                 y={chartHeight - padding.bottom + 16}
                 textAnchor="middle"
-                className="text-[10px] fill-slate-400 font-mono"
+                className="text-[10px] fill-slate-600 dark:fill-slate-400 font-mono"
               >
                 {d.label.length > 8 ? d.label.slice(0, 7) + "…" : d.label}
               </text>
@@ -205,7 +205,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 y1={y}
                 x2={chartWidth - padding.right}
                 y2={y}
-                stroke="#1e293b"
+                className="stroke-slate-200 dark:stroke-slate-800"
                 strokeDasharray="3 3"
               />
               <text
@@ -239,16 +239,15 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 cx={p.x}
                 cy={p.y}
                 r={isHovered ? 6 : 3.5}
-                fill={isHovered ? "#38bdf8" : "#0f172a"}
+                className={`${isHovered ? "fill-sky-400" : "fill-white dark:fill-slate-900"} cursor-pointer transition-all duration-200`}
                 stroke="#38bdf8"
                 strokeWidth="2"
-                className="cursor-pointer transition-all duration-200"
               />
               <text
                 x={p.x}
                 y={chartHeight - padding.bottom + 16}
                 textAnchor="middle"
-                className="text-[10px] fill-slate-400 font-mono"
+                className="text-[10px] fill-slate-600 dark:fill-slate-400 font-mono"
               >
                 {p.label.length > 7 ? p.label.slice(0, 6) + "…" : p.label}
               </text>
@@ -303,10 +302,9 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
               key={i}
               d={slice.path}
               fill={slice.color}
-              stroke="#0f172a"
               strokeWidth="2"
               opacity={hoveredIndex === i ? 1 : 0.85}
-              className="cursor-pointer transition-all duration-200"
+              className="cursor-pointer transition-all duration-200 stroke-white dark:stroke-slate-900"
               onMouseEnter={() => setHoveredIndex(i)}
               onMouseLeave={() => setHoveredIndex(null)}
             />
@@ -316,7 +314,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
               x={centerX}
               y={centerY + 5}
               textAnchor="middle"
-              className="text-xs font-bold fill-slate-200 font-mono"
+              className="text-xs font-bold fill-slate-800 dark:fill-slate-200 font-mono"
             >
               {total} {unit}
             </text>
@@ -331,14 +329,14 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
               onMouseEnter={() => setHoveredIndex(i)}
               onMouseLeave={() => setHoveredIndex(null)}
               className={`flex items-center justify-between gap-3 text-xs p-1 rounded cursor-pointer transition ${
-                hoveredIndex === i ? "bg-slate-800 text-white" : "text-slate-400"
+                hoveredIndex === i ? "bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400"
               }`}
             >
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: slice.color }} />
                 <span>{slice.label}</span>
               </div>
-              <span className="font-mono text-slate-300 font-semibold">{slice.percent}%</span>
+              <span className="font-mono text-slate-800 dark:text-slate-300 font-semibold">{slice.percent}%</span>
             </div>
           ))}
         </div>
@@ -367,7 +365,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 y1={y}
                 x2={chartWidth - padding.right}
                 y2={y}
-                stroke="#1e293b"
+                className="stroke-slate-200 dark:stroke-slate-800"
                 strokeDasharray="3 3"
               />
               <text
@@ -420,7 +418,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 x={centerX}
                 y={chartHeight - padding.bottom + 16}
                 textAnchor="middle"
-                className="text-[10px] fill-slate-400 font-mono"
+                className="text-[10px] fill-slate-600 dark:fill-slate-400 font-mono"
               >
                 {d.label}
               </text>
@@ -432,12 +430,12 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
   };
 
   return (
-    <div className={`p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 ${className}`}>
+    <div className={`p-5 rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-4 ${className}`}>
       {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-800/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200 dark:border-slate-800/80">
         <div>
           <div className="flex items-center gap-2">
-            <span className="p-1 rounded-md bg-sky-500/10 text-sky-400 border border-sky-500/20">
+            <span className="p-1 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
               {type === "candlestick" ? (
                 <TrendingUp className="w-4 h-4" />
               ) : type === "pie" || type === "doughnut" ? (
@@ -446,28 +444,28 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 <BarChart3 className="w-4 h-4" />
               )}
             </span>
-            <h3 className="text-sm font-bold text-slate-100">{title || "Interactive Data Chart"}</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{title || "Interactive Data Chart"}</h3>
           </div>
-          {description && <p className="text-xs text-slate-400 mt-0.5">{description}</p>}
+          {description && <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{description}</p>}
         </div>
 
         <div className="flex items-center gap-2">
           {isSimulated ? (
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-amber-500/30 text-amber-400 bg-amber-500/10">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border border-amber-500/30 text-amber-700 dark:text-amber-400 bg-amber-500/10">
               Simulated / Illustrative Data
             </span>
           ) : (
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-emerald-500/30 text-emerald-400 bg-emerald-500/10 flex items-center gap-1">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 flex items-center gap-1">
               <ShieldCheck className="w-3 h-3" /> Verified Data
             </span>
           )}
 
           {enableTableToggle && (
-            <div className="flex items-center p-0.5 bg-slate-800 rounded-lg border border-slate-700">
+            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-300 dark:border-slate-700">
               <button
                 onClick={() => setViewMode("chart")}
                 className={`p-1 rounded text-xs transition ${
-                  viewMode === "chart" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200"
+                  viewMode === "chart" ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
                 title="View Chart"
               >
@@ -476,7 +474,7 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
               <button
                 onClick={() => setViewMode("table")}
                 className={`p-1 rounded text-xs transition ${
-                  viewMode === "table" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-200"
+                  viewMode === "table" ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
                 title="View Table"
               >
@@ -489,10 +487,10 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
 
       {/* Main View Area */}
       {viewMode === "table" ? (
-        <div className="overflow-x-auto rounded-xl border border-slate-800 max-h-72">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-72">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-950 text-slate-400 font-mono border-b border-slate-800">
+              <tr className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-mono border-b border-slate-200 dark:border-slate-800">
                 <th className="p-2.5">Label</th>
                 <th className="p-2.5 text-right">Value {unit && `(${unit})`}</th>
                 {type === "candlestick" && (
@@ -505,16 +503,16 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800 text-slate-300">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               {data.map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-800/40">
+                <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   <td className="p-2.5 font-medium">{row.label}</td>
                   <td className="p-2.5 text-right font-mono font-semibold">{row.value}</td>
                   {type === "candlestick" && (
                     <>
                       <td className="p-2.5 text-right font-mono">${row.open ?? "—"}</td>
-                      <td className="p-2.5 text-right font-mono text-emerald-400">${row.high ?? "—"}</td>
-                      <td className="p-2.5 text-right font-mono text-rose-400">${row.low ?? "—"}</td>
+                      <td className="p-2.5 text-right font-mono text-emerald-600 dark:text-emerald-400">${row.high ?? "—"}</td>
+                      <td className="p-2.5 text-right font-mono text-rose-600 dark:text-rose-400">${row.low ?? "—"}</td>
                       <td className="p-2.5 text-right font-mono">${row.close ?? "—"}</td>
                     </>
                   )}
@@ -535,13 +533,13 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
 
           {/* Active Hover Tooltip */}
           {hoveredIndex !== null && data[hoveredIndex] && (
-            <div className="absolute top-2 right-2 p-2 rounded-lg bg-slate-950/95 border border-slate-700 shadow-xl pointer-events-none text-xs space-y-0.5 font-mono">
-              <div className="text-slate-400">{data[hoveredIndex].label}</div>
-              <div className="text-sky-400 font-bold text-sm">
+            <div className="absolute top-2 right-2 p-2 rounded-lg bg-white/95 dark:bg-slate-950/95 border border-slate-300 dark:border-slate-700 shadow-xl pointer-events-none text-xs space-y-0.5 font-mono">
+              <div className="text-slate-500 dark:text-slate-400">{data[hoveredIndex].label}</div>
+              <div className="text-sky-600 dark:text-sky-400 font-bold text-sm">
                 {data[hoveredIndex].value} {unit}
               </div>
               {data[hoveredIndex].secondaryValue !== undefined && (
-                <div className="text-slate-400 text-[10px]">
+                <div className="text-slate-500 dark:text-slate-400 text-[10px]">
                   Ref: {data[hoveredIndex].secondaryValue}
                 </div>
               )}

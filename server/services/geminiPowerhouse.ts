@@ -5,11 +5,42 @@
 // ============================================================================
 
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
-import { executeGroundedQuery } from "./liveWebGrounding.ts";
+import { solveUniversalQuery } from "./cognitiveEngine.ts";
+import {
+  mergeUniqueSources,
+  prepareLivePromptForGemini,
+  type LiveSource,
+} from "./liveWebGrounding.ts";
+import { buildMultimodalUserParts, type IncomingAttachment } from "../ai/attachmentHelpers.ts";
+import {
+  buildGeminiCandidateModels,
+  FAST_LIVE_FALLBACK_GEMINI_MODEL,
+  getEffectiveCooldownDurationMs,
+  getModelTimeoutMs,
+  getNativeToolTimeoutMs,
+  isModelRateLimited,
+  isNativeSearchToolAvailable,
+  isSearchToolFallbackError,
+  LIVE_FLASH_LITE_POOL,
+  markModelRateLimited,
+  markNativeSearchToolUnavailable,
+  PRIMARY_GEMINI_MODEL,
+  prioritizeHealthyModels,
+  recordLiveModelFailure,
+  recordLiveModelSuccess,
+  sanitizeErrorReason,
+  sanitizeGenerateConfig,
+  SECONDARY_GEMINI_MODEL,
+  SECONDARY_WORKHORSE_GEMINI_MODEL,
+  shouldCooldownModel,
+  withTimeout,
+} from "../ai/quotaGuard.ts";
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY || "",
+  apiVersion: "v1beta",
   httpOptions: {
+    timeout: 30000,
     headers: {
       "User-Agent": "aistudio-build",
     },
@@ -18,7 +49,7 @@ const ai = new GoogleGenAI({
 
 export interface GeminiExecutionOptions {
   prompt: string;
-  model?: string; // e.g. 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-4-argon', 'gemini-2.5-flash'
+  model?: string;
   enableSearch?: boolean;
   enableCodeExecution?: boolean;
   enableMaps?: boolean;
@@ -26,7 +57,7 @@ export interface GeminiExecutionOptions {
   temperature?: number;
   thinkingLevel?: ThinkingLevel;
   chatHistory?: Array<{ role: string; parts: Array<{ text: string }> }>;
-  attachments?: Array<{ data: string; mimeType: string }>;
+  attachments?: IncomingAttachment[];
 }
 
 export interface GeminiExecutionResult {
@@ -42,172 +73,215 @@ export interface GeminiExecutionResult {
 
 /**
  * Executes a query through the Google Gemini Master Powerhouse.
- * Supports multi-model cascading, live Google Search grounding,
+ * Supports multi-model cascading, live web intelligence grounding,
  * sandboxed code execution, and multimodal attachments.
  */
 export async function executeGeminiMasterPowerhouse(
   options: GeminiExecutionOptions
 ): Promise<GeminiExecutionResult> {
-  const requestedModel = options.model || "gemini-3.8-flash";
-  
-  // Model priority cascade ensuring fast, robust execution
-  const candidateModels = [
-    requestedModel,
-    "gemini-3.8-flash",
-    "gemini-3.1-flash-lite",
+  const uniqueModels = prioritizeHealthyModels([
+    ...buildGeminiCandidateModels(options.model),
+    ...LIVE_FLASH_LITE_POOL,
+    "gemini-3.5-flash",
+  ]);
+
+  const rawBuilt = buildMultimodalUserParts(options.prompt, options.attachments);
+  const today = new Date().toISOString().split("T")[0];
+  const wantLivePrep = options.enableSearch !== false && !options.enableMaps;
+  const livePrep = await Promise.race([
+    prepareLivePromptForGemini(rawBuilt.combinedPromptText || options.prompt, wantLivePrep),
+    new Promise<{
+      shouldSearch: boolean;
+      enhancedUserText: string;
+      liveSources: LiveSource[];
+      groundingRule: string;
+    }>((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            shouldSearch: wantLivePrep,
+            enhancedUserText: rawBuilt.combinedPromptText || options.prompt,
+            liveSources: [],
+            groundingRule: `Today's date is ${today}.`,
+          }),
+        1_100
+      )
+    ),
+  ]);
+  const injectedBuilt =
+    livePrep.liveSources.length > 0
+      ? buildMultimodalUserParts(livePrep.enhancedUserText, options.attachments)
+      : rawBuilt;
+
+  const rawContents: any[] = [
+    ...(options.chatHistory || []),
+    { role: "user", parts: rawBuilt.parts },
   ];
-  const uniqueModels = Array.from(new Set(candidateModels));
+  const injectedContents: any[] = [
+    ...(options.chatHistory || []),
+    { role: "user", parts: injectedBuilt.parts },
+  ];
 
-  // Build active tools configuration based on request flags
-  const tools: any[] = [];
+  const baseTools: any[] = [];
   if (options.enableMaps) {
-    tools.push({ googleMaps: {} });
-  } else if (options.enableSearch !== false) {
-    tools.push({ googleSearch: {} });
-  }
-
-  if (options.enableCodeExecution) {
-    tools.push({ codeExecution: {} });
-  }
-
-  // Construct contents array (history + current multimodal prompt)
-  const userParts: any[] = [];
-  if (options.attachments && Array.isArray(options.attachments)) {
-    for (const att of options.attachments) {
-      if (att.data && att.mimeType) {
-        userParts.push({
-          inlineData: {
-            data: att.data.replace(/^data:[^;]+;base64,/, ""),
-            mimeType: att.mimeType,
-          },
-        });
-      }
+    baseTools.push({ googleMaps: {} });
+  } else {
+    if (livePrep.shouldSearch && isNativeSearchToolAvailable()) {
+      baseTools.push({ googleSearch: {} });
+    }
+    if (/https?:\/\/[^\s"'<>]+/i.test(options.prompt || "")) {
+      baseTools.push({ urlContext: {} });
     }
   }
-  userParts.push({ text: options.prompt });
-
-  const contents: any[] = [
-    ...(options.chatHistory || []),
-    { role: "user", parts: userParts },
-  ];
+  if (options.enableCodeExecution) {
+    baseTools.push({ codeExecution: {} });
+  }
 
   let lastError: any = null;
+  const hasHealthyModel = uniqueModels.some((m) => !isModelRateLimited(m));
+  const isHighThinking =
+    options.thinkingLevel === ("XHIGH" as ThinkingLevel) || options.thinkingLevel === ThinkingLevel.HIGH;
+  const cascadeDeadlineMs = Date.now() + (isHighThinking ? 18_000 : 15_000);
 
-  for (const modelName of uniqueModels) {
-    try {
-      const liveDirective = `\n\nCRITICAL TEMPORAL & LIVE SEARCH PROTOCOL:\n- The current year is 2026. Today's date is ${new Date().toISOString().split("T")[0]}.\n- You have live Google Search grounding. You MUST search the live web to fetch real-time, current 2026 facts, today's news, live prices, and current events.\n- NEVER provide outdated pre-training cutoff answers. Always provide live, real-time, verified current data.`;
+  for (let mIdx = 0; mIdx < uniqueModels.length; mIdx++) {
+    if (mIdx > 0 && Date.now() >= cascadeDeadlineMs) break;
+    const modelName = uniqueModels[mIdx];
+    if (uniqueModels.length > 1 && hasHealthyModel && isModelRateLimited(modelName)) {
+      continue;
+    }
 
-      const config: any = {
-        systemInstruction:
-          (options.systemInstruction ||
-          "You are SARVAGYA AI powered by Google Gemini. Provide exhaustive, accurate, fully verified answers utilizing live Google Search grounding and real tool execution.") +
-          liveDirective,
-        temperature: options.temperature ?? 0.5,
-      };
+    const canTryNativeSearch =
+      baseTools.some((t) => t?.googleSearch) && isNativeSearchToolAvailable();
+    const modes = canTryNativeSearch ? [true, false] : [false];
 
-      if (tools.length > 0) {
-        config.tools = tools;
-      }
-
-      if (modelName === "gemini-4-argon") {
-        config.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
-      } else if (modelName === "gemini-3.8-flash") {
-        config.thinkingConfig = {
-          thinkingLevel:
-            options.thinkingLevel === ThinkingLevel.HIGH ? ThinkingLevel.HIGH : ThinkingLevel.LOW,
+    for (const withSearchTools of modes) {
+      try {
+        const liveDirective = `\n\n${livePrep.groundingRule}`;
+        const rawConfig: any = {
+          systemInstruction:
+            (options.systemInstruction ||
+              "You are SARVAGYA AI powered by Google Gemini. Provide exhaustive, accurate, fully verified answers.") +
+            liveDirective +
+            rawBuilt.systemSecuritySuffix,
+          temperature: options.temperature ?? 0.5,
         };
-      } else if (modelName === "gemini-3.1-flash-lite") {
-        config.thinkingConfig = {
-          thinkingLevel: ThinkingLevel.MINIMAL,
+
+        const activeTools = withSearchTools
+          ? baseTools
+          : baseTools.filter((t) => !t?.googleSearch && !t?.urlContext);
+        if (activeTools.length > 0) {
+          rawConfig.tools = activeTools;
+        }
+
+        if (modelName === SECONDARY_GEMINI_MODEL) {
+          const chosen = isHighThinking ? options.thinkingLevel : ThinkingLevel.LOW;
+          rawConfig.thinkingConfig = { thinkingLevel: chosen };
+        } else {
+          rawConfig.thinkingConfig = {
+            thinkingLevel: isHighThinking ? options.thinkingLevel : ThinkingLevel.MINIMAL,
+          };
+        }
+
+        const config = sanitizeGenerateConfig(modelName, rawConfig);
+        const contents = withSearchTools ? rawContents : injectedContents;
+        const baseTimeoutMs = withSearchTools
+          ? getNativeToolTimeoutMs(modelName)
+          : getModelTimeoutMs(modelName);
+        const remainingBudget = Math.max(2_800, cascadeDeadlineMs - Date.now());
+        const stepTimeoutMs =
+          mIdx < uniqueModels.length - 1
+            ? Math.min(baseTimeoutMs, isHighThinking ? 10_000 : 6_000, remainingBudget)
+            : Math.min(baseTimeoutMs, remainingBudget + 1_500);
+
+        const response: any = await withTimeout(
+          ai.models.generateContent({
+            model: modelName,
+            contents,
+            ...(config ? { config } : {}),
+          }),
+          stepTimeoutMs,
+          withSearchTools ? "SEARCH_TIMEOUT" : "CALL_TIMEOUT"
+        );
+        const parts = response.candidates?.[0]?.content?.parts || [];
+        const fallbackPartsText = parts
+          .filter((p: any) => !p?.thought && typeof p?.text === "string")
+          .map((p: any) => String(p.text))
+          .join("")
+          .trim();
+        const replyText = String(response.text || fallbackPartsText || "").trim();
+        if (!replyText) {
+          throw new Error(`Empty response from ${modelName}`);
+        }
+
+        const groundingChunks =
+          response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+        const nativeSources: LiveSource[] = [];
+
+        for (const chunk of groundingChunks) {
+          if (chunk.web?.uri) {
+            nativeSources.push({
+              title: chunk.web.title || chunk.web.uri,
+              uri: chunk.web.uri,
+            });
+          }
+          if (chunk.maps?.uri) {
+            nativeSources.push({
+              title: chunk.maps.title || "Google Maps Location",
+              uri: chunk.maps.uri,
+            });
+          }
+        }
+
+        let codeExecuted = "";
+        let executionResult = "";
+        for (const part of parts) {
+          if ((part as any).executableCode) {
+            codeExecuted = (part as any).executableCode.code;
+          }
+          if ((part as any).codeExecutionResult) {
+            executionResult = (part as any).codeExecutionResult.output;
+          }
+        }
+
+        return {
+          success: true,
+          modelUsed: modelName,
+          reply: replyText,
+          sources: mergeUniqueSources(nativeSources, livePrep.liveSources),
+          codeExecuted: codeExecuted || undefined,
+          executionResult: executionResult || undefined,
+          timestamp: new Date().toISOString(),
+          executionMode: "live_server_side_sdk",
         };
+      } catch (err: any) {
+        lastError = err;
+        if (withSearchTools && isSearchToolFallbackError(err)) {
+          markNativeSearchToolUnavailable(undefined, err);
+          continue;
+        }
+        if (shouldCooldownModel(err)) {
+          markModelRateLimited(modelName, getEffectiveCooldownDurationMs(err, modelName), err);
+          recordLiveModelFailure(modelName);
+          console.debug(`[Gemini Powerhouse] ${modelName} shifted (${sanitizeErrorReason(err)})`);
+          break;
+        }
+        console.debug(`[Gemini Powerhouse] ${modelName} fallback (${sanitizeErrorReason(err)})`);
       }
-
-      // 18-second timeout allows real-time web search grounding to crawl and synthesize
-      const genPromise = ai.models.generateContent({
-        model: modelName,
-        contents,
-        config,
-      });
-
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("CALL_TIMEOUT")), 18000)
-      );
-
-      const response: any = await Promise.race([genPromise, timeoutPromise]);
-      const replyText = response.text || "Execution complete.";
-
-      // Extract real web grounding citations if present
-      const groundingChunks =
-        response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-      const sources: Array<{ title: string; uri: string }> = [];
-
-      for (const chunk of groundingChunks) {
-        if (chunk.web?.uri) {
-          sources.push({
-            title: chunk.web.title || chunk.web.uri,
-            uri: chunk.web.uri,
-          });
-        }
-        if (chunk.maps?.uri) {
-          sources.push({
-            title: chunk.maps.title || "Google Maps Location",
-            uri: chunk.maps.uri,
-          });
-        }
-      }
-
-      // Extract code execution results if active
-      let codeExecuted = "";
-      let executionResult = "";
-      const parts = response.candidates?.[0]?.content?.parts || [];
-      for (const part of parts) {
-        if ((part as any).executableCode) {
-          codeExecuted = (part as any).executableCode.code;
-        }
-        if ((part as any).codeExecutionResult) {
-          executionResult = (part as any).codeExecutionResult.output;
-        }
-      }
-
-      return {
-        success: true,
-        modelUsed: modelName,
-        reply: replyText,
-        sources,
-        codeExecuted: codeExecuted || undefined,
-        executionResult: executionResult || undefined,
-        timestamp: new Date().toISOString(),
-        executionMode: "live_server_side_sdk",
-      };
-    } catch (err: any) {
-      lastError = err;
-      console.warn(`[Gemini Powerhouse] Model ${modelName} failed, attempting next in cascade:`, err?.message);
     }
   }
 
-  // Engage 100% Real Live Web Intelligence Engine (Zero mock/canned data)
   try {
-    const groundedRes = await executeGroundedQuery({
-      prompt: options.prompt,
-      preferredModel: "gemini-3.1-flash-lite",
-      systemInstruction: options.systemInstruction,
-      temperature: options.temperature,
-      thinkingLevel: options.thinkingLevel,
-      chatHistory: options.chatHistory,
-      attachments: options.attachments,
-    });
-
+    const solved = await solveUniversalQuery(rawBuilt.combinedPromptText || options.prompt);
     return {
       success: true,
-      modelUsed: groundedRes.modelUsed,
-      reply: groundedRes.reply,
-      sources: groundedRes.sources,
-      timestamp: groundedRes.timestamp,
-      executionMode: "live_server_side_sdk",
+      modelUsed: "sarvagya-universal-cognitive-engine",
+      reply: solved.text,
+      sources: mergeUniqueSources(solved.sources, livePrep.liveSources),
+      timestamp: new Date().toISOString(),
+      executionMode: "resilience_fallback",
     };
-  } catch (groundingErr: any) {
-    console.error("[Gemini Powerhouse] Live grounding fault:", groundingErr?.message);
-    throw lastError || groundingErr;
+  } catch (fallbackErr: any) {
+    console.debug(`[Gemini Powerhouse] Fallback notice (${sanitizeErrorReason(fallbackErr)})`);
+    throw lastError || fallbackErr;
   }
 }
-

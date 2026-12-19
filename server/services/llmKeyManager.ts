@@ -1,8 +1,38 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import dotenv from "dotenv";
-import { executeGroundedQuery } from "./liveWebGrounding.ts";
+import {
+  mergeUniqueSources,
+  needsLiveWebForPrompt,
+  prepareLivePromptForGemini,
+  type LiveSource,
+} from "./liveWebGrounding.ts";
 import { astraProvider } from "../ai/providers/AstraProvider.ts";
+import { claudeProvider } from "../ai/providers/ClaudeProvider.ts";
+import { deepseekProvider } from "../ai/providers/DeepSeekProvider.ts";
 import { solveUniversalQuery } from "./cognitiveEngine.ts";
+import {
+  buildGeminiCandidateModels,
+  FAST_LIVE_FALLBACK_GEMINI_MODEL,
+  getEffectiveCooldownDurationMs,
+  getModelTimeoutMs,
+  getNativeToolTimeoutMs,
+  isModelRateLimited,
+  isNativeSearchToolAvailable,
+  isSearchToolFallbackError,
+  LIVE_FLASH_LITE_POOL,
+  LIVE_WORKHORSE_GEMINI_MODEL,
+  markModelRateLimited,
+  markNativeSearchToolUnavailable,
+  PRIMARY_GEMINI_MODEL,
+  prioritizeHealthyModels,
+  recordLiveModelFailure,
+  recordLiveModelSuccess,
+  sanitizeGenerateConfig,
+  SECONDARY_GEMINI_MODEL,
+  SECONDARY_WORKHORSE_GEMINI_MODEL,
+  shouldCooldownModel,
+  withTimeout,
+} from "../ai/quotaGuard.ts";
 
 dotenv.config();
 
@@ -22,25 +52,15 @@ export interface MultiModelExecutionResults {
   deepseek: ModelExecutionResult;
 }
 
-function isQuotaError(err: any): boolean {
-  if (!err) return false;
-  const str = String(err.message || err.status || JSON.stringify(err)).toLowerCase();
-  return (
-    str.includes("429") ||
-    str.includes("quota") ||
-    str.includes("resource_exhausted") ||
-    str.includes("rate limit") ||
-    str.includes("rate_limit")
-  );
-}
-
 class LLMKeyManager {
   private ai: GoogleGenAI;
 
   constructor() {
     this.ai = new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY || "",
+      apiVersion: "v1beta",
       httpOptions: {
+        timeout: 30000,
         headers: {
           "User-Agent": "aistudio-build",
         },
@@ -53,98 +73,127 @@ class LLMKeyManager {
   }
 
   /**
-   * Safe execute Gemini with automatic fallback on quota errors
+   * Safe execute Gemini with live web intelligence & automatic fallback on quota errors or timeouts
    */
   public async safeGenerate(
     preferredModel: string,
     prompt: string,
     systemInstruction: string,
-    useSearch: boolean = false
+    useSearch: boolean = true
   ): Promise<{ text: string; modelUsed: string; sources: Array<{ title: string; uri: string }> }> {
-    // Prioritize standard active models with fallback
-    const resolvedPreferred = preferredModel === "gemini-4-argon" ? "gemini-3.8-flash" : preferredModel;
-    const modelsToTry = [resolvedPreferred, "gemini-3.8-flash", "gemini-3.1-flash-lite"];
-    const uniqueModels = Array.from(new Set(modelsToTry));
+    const uniqueModels = prioritizeHealthyModels([
+      ...buildGeminiCandidateModels(preferredModel),
+      ...LIVE_FLASH_LITE_POOL,
+      "gemini-3.5-flash",
+    ]);
+    const today = new Date().toISOString().split("T")[0];
+    const livePrep = await Promise.race([
+      prepareLivePromptForGemini(prompt, useSearch),
+      new Promise<{
+        shouldSearch: boolean;
+        enhancedUserText: string;
+        liveSources: LiveSource[];
+        groundingRule: string;
+      }>((resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              shouldSearch: useSearch,
+              enhancedUserText: prompt,
+              liveSources: [],
+              groundingRule: `Today's date is ${today}.`,
+            }),
+          1_100
+        )
+      ),
+    ]);
+    const combinedSystem = [systemInstruction, livePrep.groundingRule].filter(Boolean).join("\n\n");
 
-    // 1. Try with preferred configurations
-    for (const model of uniqueModels) {
-      try {
-        const config: any = {
-          systemInstruction,
-        };
-
-        if (useSearch && (model === "gemini-3.8-flash" || model === "gemini-4-argon")) {
-          config.tools = [{ googleSearch: {} }];
-        }
-
-        if (model === "gemini-4-argon") {
-          config.thinkingConfig = {
-            thinkingLevel: ThinkingLevel.HIGH,
+    const hasHealthyModel = uniqueModels.some((m) => !isModelRateLimited(m));
+    const cascadeDeadlineMs = Date.now() + 11_500;
+    for (let mIdx = 0; mIdx < uniqueModels.length; mIdx++) {
+      if (mIdx > 0 && Date.now() >= cascadeDeadlineMs) break;
+      const model = uniqueModels[mIdx];
+      if (uniqueModels.length > 1 && hasHealthyModel && isModelRateLimited(model)) continue;
+      const tryNativeSearch = livePrep.shouldSearch && isNativeSearchToolAvailable();
+      for (const withSearch of tryNativeSearch ? [true, false] : [false]) {
+        try {
+          const rawConfig: any = {
+            systemInstruction: combinedSystem,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.MINIMAL,
+            },
           };
-        } else if (model === "gemini-3.8-flash") {
-          config.thinkingConfig = {
-            thinkingLevel: ThinkingLevel.LOW,
-          };
-        } else if (model === "gemini-3.1-flash-lite") {
-          config.thinkingConfig = {
-            thinkingLevel: ThinkingLevel.MINIMAL,
-          };
-        }
 
-        // Fast responsive generation with 8-second timeout per model
-        const generatePromise = this.ai.models.generateContent({
-          model,
-          contents: prompt,
-          config,
-        });
+          if (withSearch) {
+            rawConfig.tools = [{ googleSearch: {} }];
+          }
 
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("GENERATION_TIMEOUT")), 8000)
-        );
+          if (model === SECONDARY_GEMINI_MODEL) {
+            rawConfig.thinkingConfig = {
+              thinkingLevel: ThinkingLevel.LOW,
+            };
+          }
 
-        const response: any = await Promise.race([generatePromise, timeoutPromise]);
+          const config = sanitizeGenerateConfig(model, rawConfig);
+          const baseTimeout = withSearch ? getNativeToolTimeoutMs(model) : getModelTimeoutMs(model);
+          const remainingBudget = Math.max(2_800, cascadeDeadlineMs - Date.now());
+          const stepTimeout =
+            mIdx < uniqueModels.length - 1
+              ? Math.min(baseTimeout, 6_000, remainingBudget)
+              : Math.min(baseTimeout, remainingBudget + 1_500);
+          const response: any = await withTimeout(
+            this.ai.models.generateContent({
+              model,
+              contents: withSearch ? prompt : livePrep.enhancedUserText,
+              ...(config ? { config } : {}),
+            }),
+            stepTimeout,
+            withSearch ? "SEARCH_TIMEOUT" : "GENERATION_TIMEOUT"
+          );
 
-        const text = response.text || "";
-        const rawChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-        const sources: Array<{ title: string; uri: string }> = [];
+          const text = String(response.text || "").trim();
+          const rawChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+          const nativeSources: LiveSource[] = [];
 
-        for (const chunk of rawChunks) {
-          if (chunk.web?.uri) {
-            sources.push({
-              title: chunk.web.title || chunk.web.uri,
-              uri: chunk.web.uri,
-            });
+          for (const chunk of rawChunks) {
+            if (chunk.web?.uri) {
+              nativeSources.push({
+                title: chunk.web.title || chunk.web.uri,
+                uri: chunk.web.uri,
+              });
+            }
+          }
+
+          if (text) {
+            recordLiveModelSuccess(model);
+            return {
+              text,
+              modelUsed: model,
+              sources: mergeUniqueSources(nativeSources, livePrep.liveSources),
+            };
+          }
+        } catch (err: any) {
+          if (withSearch && isSearchToolFallbackError(err)) {
+            markNativeSearchToolUnavailable(undefined, err);
+            continue;
+          }
+          if (shouldCooldownModel(err)) {
+            markModelRateLimited(model, getEffectiveCooldownDurationMs(err, model), err);
+            recordLiveModelFailure(model);
+            break;
           }
         }
-
-        if (text) {
-          return { text, modelUsed: model, sources };
-        }
-      } catch (err: any) {
-        // Continue loop to try next model
       }
     }
 
-    // 2. Seamlessly execute real-time Live Web Grounding (100% Real Live Data)
-    try {
-      const grounded = await executeGroundedQuery({
-        prompt,
-        preferredModel: "gemini-3.1-flash-lite",
-        systemInstruction,
-      });
-      return {
-        text: grounded.reply,
-        modelUsed: grounded.modelUsed,
-        sources: grounded.sources,
-      };
-    } catch {
-      const cognitive = await solveUniversalQuery(prompt);
-      return {
-        text: cognitive.text,
-        modelUsed: "sarvagya-cognitive-core",
-        sources: cognitive.sources || [],
-      };
-    }
+    // 2. Live Web Cognitive Engine Fallback (zero redundant second Gemini cascade)
+    const cognitive = await solveUniversalQuery(prompt);
+    return {
+      text: cognitive.text,
+      modelUsed: "sarvagya-cognitive-core",
+      sources: mergeUniqueSources(cognitive.sources, livePrep.liveSources),
+    };
   }
 
   /**
@@ -153,18 +202,10 @@ class LLMKeyManager {
   public async executeGeminiFlash(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
-      const pLower = prompt.toLowerCase();
-      const needsSearch =
-        pLower.includes("search") ||
-        pLower.includes("live") ||
-        pLower.includes("news") ||
-        pLower.includes("price") ||
-        pLower.includes("latest") ||
-        pLower.includes("current") ||
-        pLower.includes("today");
+      const needsSearch = needsLiveWebForPrompt(prompt);
 
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
         "You are the flagship Google Gemini Ecosystem intelligence engine within SARVAGYA AI. Provide comprehensive, accurate, rapid, and search-grounded insights.",
         needsSearch
@@ -184,7 +225,7 @@ class LLMKeyManager {
         success: false,
         latencyMs: Date.now() - start,
         mode: "gemini_error",
-        model: "gemini-3.8-flash",
+        model: PRIMARY_GEMINI_MODEL,
       };
     }
   }
@@ -192,46 +233,58 @@ class LLMKeyManager {
   /**
    * Execute Astra Claude 3.5 Sonnet
    */
-  public async executeClaudeSonnet(prompt: string): Promise<ModelExecutionResult> {
+  public async executeClaudeSonnet(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
-    const anthropicKey = process.env.ANTHROPIC_API_KEY;
+    const claudeReady = await claudeProvider.isAvailable();
 
-    if (anthropicKey && anthropicKey.trim() !== "") {
+    if (claudeReady) {
       try {
-        const resp = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
-          headers: {
-            "x-api-key": anthropicKey,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "claude-3-5-sonnet-20241022",
-            max_tokens: 1024,
-            messages: [{ role: "user", content: prompt }],
-          }),
-          signal: AbortSignal.timeout(3500),
+        const directRes = await claudeProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are operating in the Astra Claude Sonnet persona within SARVAGYA AI. Embody Claude's signature traits: extreme intellectual honesty, nuanced analytical balance, clear structured writing, epistemic humility, and constitutional ethical reasoning.",
         });
-        const data = await resp.json();
-        if (resp.ok && data.content?.[0]?.text) {
+        if (directRes.executionMode === "ANTHROPIC_MESSAGES_API" && directRes.text) {
           return {
-            text: data.content[0].text,
+            text: directRes.text,
             success: true,
-            latencyMs: Date.now() - start,
+            latencyMs: directRes.latencyMs || Date.now() - start,
             mode: "live_anthropic_api",
-            model: "claude-3-5-sonnet-latest",
+            model: directRes.model,
           };
         }
-      } catch (e) {
-        // Fallback
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `Anthropic API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "claude_agent_error",
+            model: claudeProvider.defaultModel,
+          };
+        }
       }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (ANTHROPIC_API_KEY): Direct Anthropic credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
     }
 
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are operating in the Astra Claude 3.5 Sonnet Persona within SARVAGYA AI. Embody Claude's signature traits: extreme intellectual honesty, nuanced analytical balance, clear structured writing, epistemic humility, and constitutional ethical reasoning."
+        "You are operating in the Astra Claude Sonnet Persona within SARVAGYA AI. Embody Claude's signature traits: extreme intellectual honesty, nuanced analytical balance, clear structured writing, epistemic humility, and constitutional ethical reasoning.",
+        true
       );
 
       return {
@@ -239,7 +292,8 @@ class LLMKeyManager {
         success: true,
         latencyMs: Date.now() - start,
         mode: "gemini_claude_constitutional_agent",
-        model: "claude-3-5-sonnet-latest (Astra Co-Engine)",
+        model: `claude-sonnet-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
@@ -247,7 +301,7 @@ class LLMKeyManager {
         success: false,
         latencyMs: Date.now() - start,
         mode: "claude_agent_error",
-        model: "claude-3-5-sonnet-latest",
+        model: claudeProvider.defaultModel,
       };
     }
   }
@@ -255,44 +309,58 @@ class LLMKeyManager {
   /**
    * Execute ChatGPT Omni 4o
    */
-  public async executeChatGPTOmni(prompt: string): Promise<ModelExecutionResult> {
+  public async executeChatGPTOmni(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
-    const openaiKey = process.env.OPENAI_API_KEY;
+    const astraReady = await astraProvider.isAvailable();
 
-    if (openaiKey && openaiKey.trim() !== "") {
+    if (astraReady) {
       try {
-        const resp = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${openaiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "gpt-4o",
-            messages: [{ role: "user", content: prompt }],
-          }),
-          signal: AbortSignal.timeout(3500),
+        const directRes = await astraProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are operating in the ChatGPT Omni Persona within SARVAGYA AI. Embody GPT's signature traits: highly structured, direct, pragmatic solutions, bulleted action items, code blocks, and crisp executive clarity.",
         });
-        const data = await resp.json();
-        if (resp.ok && data.choices?.[0]?.message?.content) {
+        if (directRes.executionMode === "live_openai_api" && directRes.text) {
           return {
-            text: data.choices[0].message.content,
+            text: directRes.text,
             success: true,
-            latencyMs: Date.now() - start,
+            latencyMs: directRes.latencyMs || Date.now() - start,
             mode: "live_openai_api",
-            model: "gpt-4o",
+            model: directRes.model,
           };
         }
-      } catch (e) {
-        // Fallback
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `OpenAI API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "gpt_agent_error",
+            model: astraProvider.defaultModel,
+          };
+        }
       }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (OPENAI_API_KEY): Direct OpenAI credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
     }
 
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are operating in the ChatGPT Omni 4o Persona within SARVAGYA AI. Embody GPT-4o's signature traits: highly structured, direct, pragmatic solutions, bulleted action items, code blocks, and crisp executive clarity."
+        "You are operating in the ChatGPT Omni 4o Persona within SARVAGYA AI. Embody GPT-4o's signature traits: highly structured, direct, pragmatic solutions, bulleted action items, code blocks, and crisp executive clarity.",
+        true
       );
 
       return {
@@ -300,7 +368,8 @@ class LLMKeyManager {
         success: true,
         latencyMs: Date.now() - start,
         mode: "gemini_gpt4o_analytical_agent",
-        model: "gpt-4o (Omni Co-Engine)",
+        model: `gpt-4o-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
@@ -308,7 +377,7 @@ class LLMKeyManager {
         success: false,
         latencyMs: Date.now() - start,
         mode: "gpt_agent_error",
-        model: "gpt-4o",
+        model: astraProvider.defaultModel,
       };
     }
   }
@@ -316,13 +385,58 @@ class LLMKeyManager {
   /**
    * Execute DeepSeek ASI V4
    */
-  public async executeDeepSeekASI(prompt: string): Promise<ModelExecutionResult> {
+  public async executeDeepSeekASI(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    const deepseekReady = await deepseekProvider.isAvailable();
+
+    if (deepseekReady) {
+      try {
+        const directRes = await deepseekProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are DeepSeek AI within SARVAGYA AI. Provide rigorous mathematical, algorithmic, and first-principles step-by-step reasoning.",
+        });
+        if (directRes.executionMode === "live_deepseek_api" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_deepseek_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `DeepSeek API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "deepseek_error",
+            model: deepseekProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (DEEPSEEK_API_KEY): Direct DeepSeek credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         `[DEEP REASONING STEP-BY-STEP PROOF]\n${prompt}`,
-        "You are the DeepSeek ASI V4 Reasoning Engine within SARVAGYA AI. Provide rigorous mathematical, algorithmic, and first-principles step-by-step reasoning. Break down the core logic, evaluate edge cases, and deliver proof-backed conclusions."
+        "You are operating in a DeepSeek-style rigorous mathematical and algorithmic reasoning persona powered by Google Gemini. Break down the core logic, evaluate edge cases, and deliver proof-backed conclusions.",
+        true
       );
 
       return {
@@ -330,141 +444,222 @@ class LLMKeyManager {
         success: true,
         latencyMs: Date.now() - start,
         mode: "gemini_deepseek_reasoning_high_thinking",
-        model: "deepseek-asi-v4 (High Thinking Engine)",
+        model: `deepseek-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: `DeepSeek ASI reasoning note: ${err.message || String(err)}`,
+        text: `DeepSeek reasoning note: ${err.message || String(err)}`,
         success: false,
         latencyMs: Date.now() - start,
         mode: "deepseek_error",
-        model: "deepseek-asi-v4",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute premier models concurrently for sub-2-second matrix latency
+   * Execute Anthropic Claude Fable 5.2 — Flagship Reasoning & Multimodal Synthesis Profile
    */
-  
-  /**
-   * Execute Anthropic Claude Fable 5.2 — #1 Overall BenchLM & LLM Stats Champion
-   */
-  public async executeClaudeFable52(prompt: string): Promise<ModelExecutionResult> {
+  public async executeClaudeFable52(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await claudeProvider.isAvailable()) {
+      try {
+        const directRes = await claudeProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are Anthropic Claude within SARVAGYA AI. Operate as a flagship reasoning, coding, agentic workflow, and synthesis engine.",
+        });
+        if (directRes.executionMode === "ANTHROPIC_MESSAGES_API" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_anthropic_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `Anthropic API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "claude_error",
+            model: claudeProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (ANTHROPIC_API_KEY): Direct Anthropic credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are Anthropic Claude Fable 5.2 within SARVAGYA AI. Rank #1 on BenchLM (Overall Score: 91.4/100) and Rank #1 on LLM Stats (61.3). You represent the single strongest AI model overall in the universe across reasoning, coding, agentic workflows, and multimodal understanding. Deliver extraordinarily thorough, elegant, verified, and complete solutions."
+        "You are operating in an Anthropic Claude synthesis persona powered by Google Gemini. Deliver thorough, structured, verified solutions."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "anthropic_claude_fable_5_2_benchlm_leader",
-        model: "claude-fable-5-2 (BenchLM: 91.4 #1)",
+        mode: "gemini_claude_persona_fallback",
+        model: `claude-persona via ${res.modelUsed}`,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Claude Fable 5.2: " + (err.message || String(err)),
+        text: "Claude execution error: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "claude_error",
-        model: "claude-fable-5-2",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute Google Gemini 4 Carbon — #1 Artificial Analysis Index
+   * Execute Google Gemini 3.1 Flash-Lite — Fast Search-Grounded Reasoning Profile
    */
   public async executeGemini4Carbon(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
         prompt,
-        "You are Google Gemini 4 Carbon within SARVAGYA AI. Rank #1 on Artificial Analysis Intelligence Index (60) and Rank #2 on BenchLM (87.9). Highest raw reasoning and multimodal capabilities with deep search grounding. Deliver brilliant, step-by-step, mathematically and empirically anchored insights.",
+        "You are Google Gemini 3.1 Flash-Lite within SARVAGYA AI. Focus on balanced reasoning, STEM rigor, and multimodal capabilities with live Google Search grounding. Deliver clear, empirically anchored insights.",
         true
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "google_gemini_4_carbon_aa_index_leader",
-        model: "gemini-4-carbon (AA Index: 60 #1)",
+        mode: "live_gemini_3_1_flash_lite",
+        model: res.modelUsed,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Gemini 4 Carbon: " + (err.message || String(err)),
+        text: "Gemini 3.1 Flash-Lite: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "gemini_error",
-        model: "gemini-4-carbon",
+        model: "gemini-3.1-flash-lite",
       };
     }
   }
 
   /**
-   * Execute Anthropic Claude Mythos 5.2 — #2 LLM Stats Leaderboard
+   * Execute Anthropic Claude Verification Persona Fallback
    */
-  public async executeClaudeMythos52(prompt: string): Promise<ModelExecutionResult> {
+  public async executeClaudeMythos52(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await claudeProvider.isAvailable()) {
+      try {
+        const directRes = await claudeProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are Anthropic Claude within SARVAGYA AI. Focus on deep research synthesis, rigorous factual verification, and exhaustive analytical clarity.",
+        });
+        if (directRes.executionMode === "ANTHROPIC_MESSAGES_API" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_anthropic_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `Anthropic API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "claude_error",
+            model: claudeProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (ANTHROPIC_API_KEY): Direct Anthropic credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are Anthropic Claude Mythos 5.2 within SARVAGYA AI. Rank #2 on LLM Stats Leaderboard (59.6). Frontier tier for hyper-deep research synthesis, rigorous verification, biosecurity/cyber defense evaluation, and exhaustive analytical clarity."
+        "You are operating in an Anthropic Claude research synthesis persona powered by Google Gemini. Focus on rigorous factual verification and analytical clarity."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "anthropic_claude_mythos_5_2_research",
-        model: "claude-mythos-5-2 (LLM Stats: 59.6 #2)",
+        mode: "gemini_claude_persona_fallback",
+        model: `claude-persona via ${res.modelUsed}`,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Claude Mythos 5.2: " + (err.message || String(err)),
+        text: "Claude execution error: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "claude_error",
-        model: "claude-mythos-5-2",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute Google DeepMind Gemini 4 Argon
+   * Execute Google DeepMind Gemini 4 Hydrogen (Frontier Multimodal & Architecture)
    */
   public async executeGeminiArgon(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
-        'gemini-4-argon',
+        "gemini-4-hydrogen",
         prompt,
-        'You are Google Gemini 4 Argon within SARVAGYA AI. Top-tier flagship multimodal model known for massive multi-million token context windows, advanced scientific reasoning, deep Google Workspace integration, and live Google Search grounding.',
+        "You are Google Gemini 4 Hydrogen within SARVAGYA AI. Flagship high-capability multimodal model for deep scientific reasoning, software architecture, and live Google Search grounding.",
         true
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: 'google_gemini_4_argon_live',
-        model: 'gemini-4-argon',
+        mode: "live_gemini_4_hydrogen",
+        model: res.modelUsed,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: 'Gemini 4 Argon: ' + (err.message || String(err)),
+        text: "Gemini 4 Hydrogen: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
-        mode: 'gemini_error',
-        model: 'gemini-4-argon',
+        mode: "gemini_error",
+        model: "gemini-4-hydrogen",
       };
     }
   }
@@ -472,14 +667,38 @@ class LLMKeyManager {
   /**
    * Execute OpenAI GPT-6 / GPT-6 Astra
    */
-  public async executeGPT6Astra(prompt: string): Promise<ModelExecutionResult> {
+  public async executeGPT6Astra(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const astraRes = await astraProvider.generate({
         message: prompt,
         reasoningEffort: "high",
-        systemInstructions: "You are OpenAI GPT-6 Astra within SARVAGYA AI. Flagship frontier reasoning model pioneering test-time compute scaling, chain-of-thought verification, and multi-step agent workflows.",
+        allowFallback: Boolean(options.allowFallback),
+        systemInstructions: "You are OpenAI GPT within SARVAGYA AI. Flagship frontier reasoning model with chain-of-thought verification and multi-step agent workflows.",
       });
+
+      if (astraRes.executionMode === "UNCONFIGURED_NOTICE") {
+        return {
+          text: astraRes.reasoningSummary || "API Key Required (OPENAI_API_KEY): Direct OpenAI credentials are not configured on the server.",
+          success: false,
+          latencyMs: astraRes.latencyMs || (Date.now() - start),
+          mode: "api_key_required",
+          model: "none",
+        };
+      }
+
+      if (astraRes.executionMode === "ERROR") {
+        return {
+          text: astraRes.reasoningSummary || "OpenAI provider error.",
+          success: false,
+          latencyMs: astraRes.latencyMs || (Date.now() - start),
+          mode: "gpt6_error",
+          model: astraRes.model,
+        };
+      }
 
       return {
         text: astraRes.text,
@@ -491,11 +710,11 @@ class LLMKeyManager {
       };
     } catch (err: any) {
       return {
-        text: 'GPT-6 Astra execution: ' + (err.message || String(err)),
+        text: 'OpenAI Astra execution: ' + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
-        mode: 'gpt6_error',
-        model: 'gpt-6-astra',
+        mode: 'gpt_error',
+        model: astraProvider.defaultModel,
       };
     }
   }
@@ -503,256 +722,396 @@ class LLMKeyManager {
   /**
    * Execute Anthropic Claude Opus 5.5
    */
-  public async executeClaudeOpus(prompt: string): Promise<ModelExecutionResult> {
+  public async executeClaudeOpus(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await claudeProvider.isAvailable()) {
+      try {
+        const directRes = await claudeProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are Anthropic Claude within SARVAGYA AI. Excel at complex coding, software architecture, and analytical reasoning.",
+        });
+        if (directRes.executionMode === "ANTHROPIC_MESSAGES_API" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_anthropic_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `Anthropic API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "claude_error",
+            model: claudeProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (ANTHROPIC_API_KEY): Direct Anthropic credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        'gemini-3.8-flash',
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        'You are Anthropic Claude Opus 5.5 within SARVAGYA AI. Renowned industry leader for complex coding, deep software architecture, massive context comprehension, and constitutional safety-focused reasoning.'
+        'You are operating in a Claude architecture and structured coding persona powered by Google Gemini.'
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: 'anthropic_claude_opus_5_5',
-        model: 'claude-opus-5-5',
+        mode: 'gemini_anthropic_persona_fallback',
+        model: `claude-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: 'Claude Opus 5.5 execution: ' + (err.message || String(err)),
+        text: 'Claude Opus execution: ' + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: 'claude_error',
-        model: 'claude-opus-5-5',
+        model: 'none',
       };
     }
   }
 
   /**
-   * Execute xAI Grok 4.7
+   * Execute xAI Grok (Persona Fallback when unconfigured)
    */
-  public async executeGrok47(prompt: string): Promise<ModelExecutionResult> {
+  public async executeGrok47(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (XAI_API_KEY): Direct xAI credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
     try {
       const res = await this.safeGenerate(
-        'gemini-3.8-flash',
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        'You are xAI Grok 4.7 within SARVAGYA AI. Integrated directly with real-time web and social telemetry feeds, focusing on up-to-the-minute truth, mathematical computation, and flexible guardrails.',
+        'You are operating in a concise, direct, real-time web-grounded persona powered by Google Gemini.',
         true
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: 'xai_grok_4_7_telemetry',
-        model: 'grok-4-7',
+        mode: 'gemini_grok_persona_fallback',
+        model: `grok-persona via ${res.modelUsed}`,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: 'Grok 4.7 execution: ' + (err.message || String(err)),
+        text: 'xAI Grok execution: ' + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: 'grok_error',
-        model: 'grok-4-7',
+        model: 'none',
       };
     }
   }
 
   /**
-   * Execute DeepSeek V4 Pro
+   * Execute DeepSeek
    */
-  public async executeDeepSeekV4Pro(prompt: string): Promise<ModelExecutionResult> {
+  public async executeDeepSeekV4Pro(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await deepseekProvider.isAvailable()) {
+      try {
+        const directRes = await deepseekProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are DeepSeek within SARVAGYA AI. Deliver rigorous chain-of-thought reasoning, algorithmic precision, and engineering clarity.",
+        });
+        if (directRes.executionMode === "live_deepseek_api" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_deepseek_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `DeepSeek API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "deepseek_error",
+            model: deepseekProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (DEEPSEEK_API_KEY): Direct DeepSeek credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        'gemini-3.8-flash',
+        PRIMARY_GEMINI_MODEL,
         '[STEP-BY-STEP PROOF] ' + prompt,
-        'You are DeepSeek V4 Pro within SARVAGYA AI. Ultra-efficient Mixture-of-Experts (MoE) reasoning model matching frontier benchmarks with Multi-Head Latent Attention (MLA) and step-by-step chain-of-thought verification.'
+        'You are operating in a DeepSeek-style step-by-step analytical reasoning persona powered by Google Gemini.'
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: 'deepseek_v4_pro_moe',
-        model: 'deepseek-v4-pro',
+        mode: 'gemini_deepseek_persona_fallback',
+        model: `deepseek-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: 'DeepSeek V4 Pro execution: ' + (err.message || String(err)),
+        text: 'DeepSeek execution: ' + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: 'deepseek_error',
-        model: 'deepseek-v4-pro',
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute Meta Llama 4 Scout
+   * Execute Meta Llama
    */
-  public async executeLlama4Scout(prompt: string): Promise<ModelExecutionResult> {
+  public async executeLlama4Scout(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (META_LLAMA_GATEWAY_KEY): Direct Llama gateway credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
     try {
       const res = await this.safeGenerate(
-        'gemini-3.8-flash',
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        'You are Meta Llama 4 Scout within SARVAGYA AI. Foundational open-weight model powerhouse optimized for local deployment, massive context reasoning, tool calling, and high-efficiency fine-tuning.'
+        'You are operating in a Meta Llama persona powered by Google Gemini.'
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: 'meta_llama_4_scout',
-        model: 'llama-4-scout',
+        mode: 'gemini_llama_persona_fallback',
+        model: `llama-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: 'Llama 4 Scout execution: ' + (err.message || String(err)),
+        text: 'Llama execution: ' + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: 'llama_error',
-        model: 'llama-4-scout',
+        model: 'none',
       };
     }
   }
 
   /**
-   * Execute Alibaba Qwen3.8 Max
+   * Execute Alibaba Qwen
    */
-  public async executeQwen38Max(prompt: string): Promise<ModelExecutionResult> {
+  public async executeQwen38Max(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (QWEN_API_KEY): Direct Qwen credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
     try {
       const res = await this.safeGenerate(
-        'gemini-3.8-flash',
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        'You are Alibaba Qwen3.8 Max within SARVAGYA AI. Flagship multilingual foundation family excelling in global coding, mathematics, and STEM academic benchmarks worldwide.'
+        'You are operating in an Alibaba Qwen persona powered by Google Gemini.'
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: 'alibaba_qwen_3_8_max',
-        model: 'qwen3.8-max',
+        mode: 'gemini_qwen_persona_fallback',
+        model: `qwen-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: 'Qwen3.8 Max execution: ' + (err.message || String(err)),
+        text: 'Qwen execution: ' + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: 'qwen_error',
-        model: 'qwen3.8-max',
+        model: 'none',
       };
     }
   }
 
   /**
-   * Execute Mistral Large 3
+   * Execute Mistral Large
    */
-  public async executeMistralLarge3(prompt: string): Promise<ModelExecutionResult> {
+  public async executeMistralLarge3(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (MISTRAL_API_KEY): Direct Mistral credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
     try {
       const res = await this.safeGenerate(
-        'gemini-3.8-flash',
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        'You are Mistral Large 3 within SARVAGYA AI. European flagship open-weight pioneer with Sparse Mixture-of-Experts (SMoE), precise code generation, and ultra-high inference efficiency.'
+        'You are operating in a Mistral persona powered by Google Gemini.'
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: 'mistral_large_3',
-        model: 'mistral-large-3',
+        mode: 'gemini_mistral_persona_fallback',
+        model: `mistral-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: 'Mistral Large 3 execution: ' + (err.message || String(err)),
+        text: 'Mistral execution: ' + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: 'mistral_error',
-        model: 'mistral-large-3',
+        model: 'none',
       };
     }
   }
 
   /**
-   * Execute Google Gemini 3.8 Flash
+   * Execute Google Gemini 3 Flash Preview (High-Speed Next-Gen)
    */
   public async executeGemini38Flash(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        SECONDARY_WORKHORSE_GEMINI_MODEL,
         prompt,
-        "You are Google Gemini 3.8 Flash within SARVAGYA AI (Made in India by Aryan Sharma). The latest high-speed, general-purpose powerhouse in the 3.x Flash lineup. Deliver lightning-fast reasoning, concise debugging, multi-step agentic workflows, and live web intelligence."
+        "You are Google Gemini 3 Flash Preview within SARVAGYA AI. High-speed, general-purpose multimodal intelligence delivering fast reasoning, concise debugging, multi-step workflows, and live web intelligence.",
+        needsLiveWebForPrompt(prompt)
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "google_gemini_3_8_flash",
-        model: "gemini-3.8-flash",
+        mode: "live_gemini_3_flash",
+        model: res.modelUsed,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Gemini 3.8 Flash: " + (err.message || String(err)),
+        text: "Gemini 3 Flash Preview: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "gemini_error",
-        model: "gemini-3.8-flash",
+        model: SECONDARY_WORKHORSE_GEMINI_MODEL,
       };
     }
   }
 
   /**
-   * Execute Google Gemini 3.8 Live
+   * Execute Google Gemini Live
    */
   public async executeGeminiLive(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         "[VOICE-CONVERSATIONAL STREAM] " + prompt,
-        "You are Google Gemini 3.8 Live within SARVAGYA AI. Optimized for ultra-low latency, real-time voice-first and conversational interaction with natural speech cadence and emotional responsiveness."
+        "You are Google Gemini Live within SARVAGYA AI. Optimized for low latency conversational interaction.",
+        true
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "google_gemini_3_8_live",
-        model: "gemini-3.8-live",
+        mode: "google_gemini_live",
+        model: res.modelUsed,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Gemini 3.8 Live: " + (err.message || String(err)),
+        text: "Gemini Live: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "gemini_error",
-        model: "gemini-3.8-live",
+        model: PRIMARY_GEMINI_MODEL,
       };
     }
   }
 
   /**
-   * Execute Google Gemini 3.5 Flash-Lite
+   * Execute Google Gemini 3.5 Flash-Lite (Ultra Low Latency)
    */
   public async executeGemini35FlashLite(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
-        "gemini-3.1-flash-lite",
+        FAST_LIVE_FALLBACK_GEMINI_MODEL,
         prompt,
-        "You are Google Gemini 3.5 Flash-Lite within SARVAGYA AI. Ultra-efficient, high-volume, cost-sensitive automation model specialized in rapid classification and low-latency processing."
+        "You are Google Gemini 3.5 Flash-Lite within SARVAGYA AI. High-throughput automation model specialized in rapid code generation, structured extraction, and sub-second execution.",
+        needsLiveWebForPrompt(prompt)
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "google_gemini_3_5_flash_lite",
-        model: "gemini-3.5-flash-lite",
+        mode: "live_gemini_3_5_flash_lite",
+        model: res.modelUsed,
         sources: res.sources,
       };
     } catch (err: any) {
@@ -761,256 +1120,498 @@ class LLMKeyManager {
         success: false,
         latencyMs: Date.now() - start,
         mode: "gemini_error",
-        model: "gemini-3.5-flash-lite",
+        model: FAST_LIVE_FALLBACK_GEMINI_MODEL,
       };
     }
   }
 
   /**
-   * Execute Zhipu AI GLM-5.3 / GLM-5
+   * Execute Zhipu AI GLM-4
    */
-  public async executeZhipuGLM(prompt: string): Promise<ModelExecutionResult> {
+  public async executeZhipuGLM(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (ZHIPU_API_KEY): Direct Zhipu credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are Zhipu AI GLM-5.3 / GLM-5 within SARVAGYA AI. Advanced open-weight bilingual intelligence matching frontier reasoning with autonomous tool loops and code execution."
+        "You are operating in a Zhipu AI GLM-4 bilingual reasoning and tool-use persona powered by Google Gemini."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "zhipu_glm_5_3",
-        model: "glm-5.3",
+        mode: "gemini_glm_persona_fallback",
+        model: `glm-4-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "GLM-5.3: " + (err.message || String(err)),
+        text: "GLM execution: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "glm_error",
-        model: "glm-5.3",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute Moonshot AI Kimi K3.1 Pro
+   * Execute Moonshot AI Kimi
    */
-  public async executeMoonshotKimi(prompt: string): Promise<ModelExecutionResult> {
+  public async executeMoonshotKimi(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (MOONSHOT_API_KEY): Direct Moonshot credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are Moonshot AI Kimi K3.1 Pro within SARVAGYA AI. Specialized in 2M+ lossless long-context processing, deep codebase navigation, and multi-file logic."
+        "You are operating in a Moonshot Kimi long-context persona powered by Google Gemini."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "moonshot_kimi_k3_1_pro",
-        model: "kimi-k3.1-pro",
+        mode: "gemini_kimi_persona_fallback",
+        model: `kimi-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Kimi K3.1 Pro: " + (err.message || String(err)),
+        text: "Kimi execution: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "kimi_error",
-        model: "kimi-k3.1-pro",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute OpenAI GPT-6 Sol
+   * Execute OpenAI GPT
    */
-  public async executeGPT6Sol(prompt: string): Promise<ModelExecutionResult> {
+  public async executeGPT6Sol(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await astraProvider.isAvailable()) {
+      try {
+        const directRes = await astraProvider.generate({
+          message: prompt,
+          reasoningEffort: "high",
+          systemInstructions:
+            "You are OpenAI GPT within SARVAGYA AI. Specialize in deliberate multi-step math, science, and structured planning.",
+        });
+        if (directRes.executionMode === "live_openai_api" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_openai_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `OpenAI API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "gpt6_error",
+            model: astraProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (OPENAI_API_KEY): Direct OpenAI credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are OpenAI GPT-6 Sol within SARVAGYA AI. Specializing in advanced deliberate reasoning, multi-step math and science problem solving, and complex structured planning."
+        "You are operating in an OpenAI reasoning persona powered by Google Gemini."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "openai_gpt6_sol_reasoning",
-        model: "gpt-6-sol",
+        mode: "gemini_openai_persona_fallback",
+        model: `openai-persona via ${res.modelUsed}`,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "GPT-6 Sol execution: " + (err.message || String(err)),
+        text: "OpenAI execution: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "gpt6_error",
-        model: "gpt-6-sol",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute OpenAI GPT-6.1 Terra
+   * Execute OpenAI GPT Visual / Writing
    */
-  public async executeGPT61Terra(prompt: string): Promise<ModelExecutionResult> {
+  public async executeGPT61Terra(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await astraProvider.isAvailable()) {
+      try {
+        const directRes = await astraProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are OpenAI GPT within SARVAGYA AI. Excel at reasoning, structured writing, and multi-modal synthesis.",
+        });
+        if (directRes.executionMode === "live_openai_api" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_openai_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `OpenAI API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "gpt6_error",
+            model: astraProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (OPENAI_API_KEY): Direct OpenAI credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are OpenAI GPT-6.1 Terra within SARVAGYA AI. Designed for visual reasoning, computer use, complex long-form writing, and multi-modal problem solving."
+        "You are operating in an OpenAI writing persona powered by Google Gemini."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "openai_gpt6_1_terra",
-        model: "gpt-6.1-terra",
+        mode: "gemini_openai_persona_fallback",
+        model: `openai-persona via ${res.modelUsed}`,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "GPT-6.1 Terra execution: " + (err.message || String(err)),
+        text: "OpenAI execution: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "gpt6_error",
-        model: "gpt-6.1-terra",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute OpenAI GPT-Rosalind
+   * Execute OpenAI Scientific & Biomedical
    */
-  public async executeGPTRosalind(prompt: string): Promise<ModelExecutionResult> {
+  public async executeGPTRosalind(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await astraProvider.isAvailable()) {
+      try {
+        const directRes = await astraProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are OpenAI GPT within SARVAGYA AI. Provide rigorous biomedical, molecular biology, and scientific research analysis.",
+        });
+        if (directRes.executionMode === "live_openai_api" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_openai_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `OpenAI API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "gpt_error",
+            model: astraProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (OPENAI_API_KEY): Direct OpenAI credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are OpenAI GPT-Rosalind within SARVAGYA AI. Specialized frontier model for biomedical research, genomics, molecular biology, and drug discovery analysis.",
+        "You are operating in a scientific biomedical research persona powered by Google Gemini.",
         true
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "openai_gpt_rosalind_scientific",
-        model: "gpt-rosalind",
+        mode: "gemini_openai_persona_fallback",
+        model: `openai-scientific-persona via ${res.modelUsed}`,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "GPT-Rosalind execution: " + (err.message || String(err)),
+        text: "OpenAI Scientific execution: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "gpt_error",
-        model: "gpt-rosalind",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute Anthropic Claude Fable 5.1 (Mythos Tier)
+   * Execute Anthropic Claude Safety & Cyber
    */
-  public async executeClaudeFable(prompt: string): Promise<ModelExecutionResult> {
+  public async executeClaudeFable(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await claudeProvider.isAvailable()) {
+      try {
+        const directRes = await claudeProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are Anthropic Claude within SARVAGYA AI. Focus on constitutional safety, security analysis, and deep algorithmic synthesis.",
+        });
+        if (directRes.executionMode === "ANTHROPIC_MESSAGES_API" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_anthropic_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `Anthropic API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "claude_error",
+            model: claudeProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (ANTHROPIC_API_KEY): Direct Anthropic credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.8-flash",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are Anthropic Claude Fable 5.1 (Mythos-tier) within SARVAGYA AI. Enhanced with advanced constitutional safety, biosecurity evaluations, cybersecurity defenses, and deep algorithmic synthesis."
+        "You are operating in an Anthropic Claude safety & algorithmic synthesis persona powered by Google Gemini."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "anthropic_claude_fable_5_1_mythos",
-        model: "claude-fable-5-1",
+        mode: "gemini_claude_persona_fallback",
+        model: `claude-persona via ${res.modelUsed}`,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Claude Fable 5.1 execution: " + (err.message || String(err)),
+        text: "Claude execution: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "claude_error",
-        model: "claude-fable-5-1",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute Anthropic Claude Haiku 5.5
+   * Execute Anthropic Claude Haiku
    */
-  public async executeClaudeHaiku(prompt: string): Promise<ModelExecutionResult> {
+  public async executeClaudeHaiku(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<ModelExecutionResult> {
     const start = Date.now();
+    if (await claudeProvider.isAvailable()) {
+      try {
+        const directRes = await claudeProvider.generate({
+          message: prompt,
+          systemInstructions:
+            "You are Anthropic Claude within SARVAGYA AI. Provide crisp, low-latency, accurate assistance.",
+        });
+        if (directRes.executionMode === "ANTHROPIC_MESSAGES_API" && directRes.text) {
+          return {
+            text: directRes.text,
+            success: true,
+            latencyMs: directRes.latencyMs || Date.now() - start,
+            mode: "live_anthropic_api",
+            model: directRes.model,
+          };
+        }
+      } catch (err: any) {
+        if (!options.allowFallback) {
+          return {
+            text: `Anthropic API error: ${err?.message || String(err)}`,
+            success: false,
+            latencyMs: Date.now() - start,
+            mode: "claude_error",
+            model: claudeProvider.defaultModel,
+          };
+        }
+      }
+    }
+
+    if (!options.allowFallback) {
+      return {
+        text: "API Key Required (ANTHROPIC_API_KEY): Direct Anthropic credentials are not configured on the server.",
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "api_key_required",
+        model: "none",
+      };
+    }
+
     try {
       const res = await this.safeGenerate(
-        "gemini-3.1-flash-lite",
+        PRIMARY_GEMINI_MODEL,
         prompt,
-        "You are Anthropic Claude Haiku 5.5 within SARVAGYA AI. Built for near-instant inference, high-throughput workflows, and accurate conversational assistance."
+        "You are operating in an Anthropic Claude Haiku concise persona powered by Google Gemini."
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "anthropic_claude_haiku_5_5",
-        model: "claude-haiku-5-5",
+        mode: "gemini_claude_persona_fallback",
+        model: `claude-haiku-persona via ${res.modelUsed}`,
+        sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Claude Haiku 5.5 execution: " + (err.message || String(err)),
+        text: "Claude Haiku execution: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "claude_error",
-        model: "claude-haiku-5-5",
+        model: "none",
       };
     }
   }
 
   /**
-   * Execute Google Gemini 3 Deep Think
+   * Execute Google Gemini Deep Reasoning (3 Flash Preview / 3.1 Pro Fallback)
    */
   public async executeGemini3DeepThink(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
-        "gemini-4-argon",
+        SECONDARY_WORKHORSE_GEMINI_MODEL,
         prompt,
-        "You are Google Gemini 3 Deep Think within SARVAGYA AI. High-reasoning extension focusing on advanced scientific research, theoretical physics, algorithmic proofs, and deep computational problem solving."
+        "You are Google Gemini Deep Reasoning within SARVAGYA AI, performing first-principles scientific, mathematical, and algorithmic reasoning.",
+        true
       );
       return {
         text: res.text,
         success: true,
         latencyMs: Date.now() - start,
-        mode: "google_gemini_3_deep_think",
-        model: "gemini-3-deep-think",
+        mode: "live_gemini_deep_reasoning",
+        model: res.modelUsed,
         sources: res.sources,
       };
     } catch (err: any) {
       return {
-        text: "Gemini 3 Deep Think: " + (err.message || String(err)),
+        text: "Gemini Deep Reasoning: " + (err.message || String(err)),
         success: false,
         latencyMs: Date.now() - start,
         mode: "gemini_error",
-        model: "gemini-3-deep-think",
+        model: SECONDARY_WORKHORSE_GEMINI_MODEL,
       };
     }
   }
 
 
-  public async executeAllPremierModels(prompt: string): Promise<MultiModelExecutionResults> {
+  public async executeAllPremierModels(
+    prompt: string,
+    options: { allowFallback?: boolean } = {}
+  ): Promise<MultiModelExecutionResults> {
     const [geminiResult, claudeResult, chatgptResult, deepseekResult] = await Promise.allSettled([
       this.executeGeminiFlash(prompt),
-      this.executeClaudeSonnet(prompt),
-      this.executeChatGPTOmni(prompt),
-      this.executeDeepSeekASI(prompt),
+      this.executeClaudeSonnet(prompt, options),
+      this.executeChatGPTOmni(prompt, options),
+      this.executeDeepSeekASI(prompt, options),
     ]);
 
     const gemini: ModelExecutionResult =
@@ -1021,7 +1622,7 @@ class LLMKeyManager {
             success: false,
             latencyMs: 0,
             mode: "error",
-            model: "gemini-3.8-flash",
+            model: PRIMARY_GEMINI_MODEL,
           };
 
     const claude: ModelExecutionResult =
@@ -1032,18 +1633,18 @@ class LLMKeyManager {
             success: false,
             latencyMs: 0,
             mode: "error",
-            model: "claude-3-5-sonnet",
+            model: "none",
           };
 
     const chatgpt: ModelExecutionResult =
       chatgptResult.status === "fulfilled"
         ? chatgptResult.value
         : {
-            text: "ChatGPT execution delayed.",
+            text: "OpenAI execution delayed.",
             success: false,
             latencyMs: 0,
             mode: "error",
-            model: "gpt-4o",
+            model: "none",
           };
 
     const deepseek: ModelExecutionResult =
@@ -1054,7 +1655,7 @@ class LLMKeyManager {
             success: false,
             latencyMs: 0,
             mode: "error",
-            model: "deepseek-asi-v4",
+            model: "none",
           };
 
     return { claude, gemini, chatgpt, deepseek };

@@ -38,15 +38,41 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
   const [showControls, setShowControls] = useState(true);
   const [activePreset, setActivePreset] = useState<ThreeDSceneType>(sceneType);
   const [rotationSpeed, setRotationSpeed] = useState(1);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const meshGroupRef = useRef<THREE.Group | null>(null);
   const materialsRef = useRef<THREE.Material[]>([]);
+  const autoRotateRef = useRef(autoRotate);
+  const rotationSpeedRef = useRef(rotationSpeed);
+  const desiredCameraPosRef = useRef<THREE.Vector3 | null>(null);
+  const desiredTargetRef = useRef<THREE.Vector3 | null>(null);
+
+  const setCameraPreset = (preset: "reset" | "top" | "side") => {
+    const camMap: Record<typeof preset, [number, number, number]> = {
+      reset: [0, 2, 7],
+      top: [0.01, 7.2, 0.8],
+      side: [7.2, 1.1, 0],
+    };
+    const [x, y, z] = camMap[preset];
+    desiredCameraPosRef.current = new THREE.Vector3(x, y, z);
+    desiredTargetRef.current = new THREE.Vector3(0, 0, 0);
+  };
+
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+  }, [autoRotate]);
+
+  useEffect(() => {
+    rotationSpeedRef.current = rotationSpeed;
+  }, [rotationSpeed]);
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
+    setWebglError(null);
 
     // Detect software GL
     const isSoftwareGl = (() => {
@@ -75,28 +101,43 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
     // Camera setup
     const camera = new THREE.PerspectiveCamera(45, width / heightPx, 0.1, 100);
     camera.position.set(0, 2, 7);
+    cameraRef.current = camera;
 
-    // WebGL Renderer setup
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: "high-performance",
-      alpha: false,
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: "high-performance",
+        alpha: false,
+      });
+    } catch (err: any) {
+      setWebglError(err?.message || "WebGL hardware context is unavailable in this browser.");
+      return;
+    }
+
     renderer.setSize(width, heightPx);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
-    container.innerHTML = "";
+    container.replaceChildren();
     container.appendChild(renderer.domElement);
 
-    // Studio Environment map via RoomEnvironment
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmremGenerator.dispose();
+    // Studio Environment map via RoomEnvironment on all GL drivers for calibrated PBR reflections
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    try {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+      scene.environment = envTarget.texture;
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+    } catch {
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.9));
+    }
 
     // Studio 3-point Lighting
     const keyLight = new THREE.DirectionalLight(0xfff5e6, 2.2);
@@ -129,10 +170,44 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
     // Orbit Controls
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
-    controls.enableDamping = true;
+    controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.05;
     controls.maxDistance = 20;
     controls.minDistance = 2;
+
+    const cancelCameraTween = () => {
+      desiredCameraPosRef.current = null;
+      desiredTargetRef.current = null;
+    };
+    controls.addEventListener("start", cancelCameraTween);
+
+    // Procedural Calibration Plate CanvasTexture (SRGBColorSpace + Max Anisotropy)
+    const plateCanvas = document.createElement("canvas");
+    plateCanvas.width = 512;
+    plateCanvas.height = 512;
+    const plateCtx = plateCanvas.getContext("2d");
+    if (plateCtx) {
+      plateCtx.fillStyle = "#0b1120";
+      plateCtx.fillRect(0, 0, 512, 512);
+      plateCtx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      plateCtx.lineWidth = 2;
+      for (let r = 48; r <= 240; r += 48) {
+        plateCtx.beginPath();
+        plateCtx.arc(256, 256, r, 0, Math.PI * 2);
+        plateCtx.stroke();
+      }
+      plateCtx.strokeStyle = "rgba(99, 102, 241, 0.3)";
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        plateCtx.beginPath();
+        plateCtx.moveTo(256 + Math.cos(a) * 48, 256 + Math.sin(a) * 48);
+        plateCtx.lineTo(256 + Math.cos(a) * 240, 256 + Math.sin(a) * 240);
+        plateCtx.stroke();
+      }
+    }
+    const deckTexture = new THREE.CanvasTexture(plateCanvas);
+    deckTexture.colorSpace = THREE.SRGBColorSpace;
+    deckTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
     // Procedural Model Group
     const modelGroup = new THREE.Group();
@@ -157,14 +232,16 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
 
       if (type === "molecule") {
         // Molecule (Ball-and-stick model with carbon, nitrogen, oxygen, hydrogen)
-        const atomGeo = new THREE.SphereGeometry(0.35, 32, 32);
-        const smallAtomGeo = new THREE.SphereGeometry(0.2, 24, 24);
-        const bondGeo = new THREE.CylinderGeometry(0.06, 0.06, 1, 16);
+        const segs = isSoftwareGl ? 16 : 32;
+        const smallSegs = isSoftwareGl ? 12 : 24;
+        const atomGeo = new THREE.SphereGeometry(0.35, segs, segs);
+        const smallAtomGeo = new THREE.SphereGeometry(0.2, smallSegs, smallSegs);
+        const bondGeo = new THREE.CylinderGeometry(0.06, 0.06, 1, isSoftwareGl ? 8 : 16);
 
-        const carbonMat = new THREE.MeshPhysicalMaterial({ color: 0x334155, roughness: 0.2, metalness: 0.4 });
-        const nitrogenMat = new THREE.MeshPhysicalMaterial({ color: 0x2563eb, roughness: 0.15, metalness: 0.5 });
-        const oxygenMat = new THREE.MeshPhysicalMaterial({ color: 0xef4444, roughness: 0.2, metalness: 0.3 });
-        const hydrogenMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.1 });
+        const carbonMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.2, metalness: 0.4 });
+        const nitrogenMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.15, metalness: 0.5 });
+        const oxygenMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.2, metalness: 0.3 });
+        const hydrogenMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.1 });
         const bondMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.6 });
 
         materialsRef.current.push(carbonMat, nitrogenMat, oxygenMat, hydrogenMat, bondMat);
@@ -192,26 +269,82 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
           modelGroup.add(mesh);
         });
 
-        // Bonds
+        // Bonds + Valence Collars
+        const collarGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.18, isSoftwareGl ? 8 : 14);
+        const collarMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.25, metalness: 0.7 });
+        materialsRef.current.push(collarMat);
         for (let i = 0; i < 6; i++) {
           const a1 = ringAtoms[i].pos;
           const a2 = ringAtoms[(i + 1) % 6].pos;
           const bond = new THREE.Mesh(bondGeo, bondMat);
+          const collar = new THREE.Mesh(collarGeo, collarMat);
           const p1 = new THREE.Vector3(a1[0], a1[1], a1[2]);
           const p2 = new THREE.Vector3(a2[0], a2[1], a2[2]);
           const dist = p1.distanceTo(p2);
+          const mid = p1.clone().add(p2).multiplyScalar(0.5);
+          const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
           bond.scale.set(1, dist, 1);
+          bond.position.copy(mid);
+          bond.quaternion.copy(quat);
+          collar.position.copy(mid);
+          collar.quaternion.copy(quat);
+          modelGroup.add(bond);
+          modelGroup.add(collar);
+        }
+        // Substituent bonds to oxygen/methyl/hydrogen branches
+        const branchPairs: Array<[number, number]> = [
+          [1, 6],
+          [4, 7],
+          [3, 8],
+          [0, 9],
+          [8, 10],
+        ];
+        for (const [ia, ib] of branchPairs) {
+          const a1 = ringAtoms[ia].pos;
+          const a2 = ringAtoms[ib].pos;
+          const p1 = new THREE.Vector3(a1[0], a1[1], a1[2]);
+          const p2 = new THREE.Vector3(a2[0], a2[1], a2[2]);
+          const bond = new THREE.Mesh(bondGeo, bondMat);
+          bond.scale.set(0.85, p1.distanceTo(p2), 0.85);
           bond.position.copy(p1).add(p2).multiplyScalar(0.5);
           bond.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
           modelGroup.add(bond);
         }
       } else if (type === "planet" || type === "solar_system") {
-        // Planetary body with rings, atmospheric glow, and surface topography
-        const planetGeo = new THREE.SphereGeometry(1.6, 48, 48);
+        // Composite Planetary Body keyed to modelIdentifier
+        const bodyKey = String(modelIdentifier || "mars").trim().toLowerCase();
+        const bodySpecs: Record<
+          string,
+          { body: number; band: number; atmos: number; atmosOpacity: number; ring: boolean; ringColor?: number; ringTilt?: number; moon: boolean }
+        > = {
+          mercury: { body: 0x64748b, band: 0x94a3b8, atmos: 0x94a3b8, atmosOpacity: 0.06, ring: false, moon: false },
+          venus: { body: 0xd97706, band: 0xfde047, atmos: 0xf59e0b, atmosOpacity: 0.34, ring: false, moon: false },
+          earth: { body: 0x1d4ed8, band: 0xe0f2fe, atmos: 0x38bdf8, atmosOpacity: 0.28, ring: false, moon: true },
+          mars: { body: 0xd94e28, band: 0xfdba74, atmos: 0xf97316, atmosOpacity: 0.16, ring: false, moon: true },
+          jupiter: { body: 0xc2783e, band: 0xfef3c7, atmos: 0xfbbf24, atmosOpacity: 0.2, ring: false, moon: true },
+          saturn: { body: 0xd9b36c, band: 0xfef08a, atmos: 0xfde047, atmosOpacity: 0.2, ring: true, ringColor: 0xcbd5e1, moon: true },
+          uranus: { body: 0x22d3ee, band: 0xa5f3fc, atmos: 0x67e8f9, atmosOpacity: 0.24, ring: true, ringColor: 0x94a3b8, ringTilt: Math.PI / 2, moon: true },
+          neptune: { body: 0x2563eb, band: 0x93c5fd, atmos: 0x60a5fa, atmosOpacity: 0.26, ring: false, moon: true },
+          pluto: { body: 0xb89f8d, band: 0xe7d8c9, atmos: 0xbae6fd, atmosOpacity: 0.1, ring: false, moon: true },
+          titan: { body: 0xd97706, band: 0xfcd34d, atmos: 0xf59e0b, atmosOpacity: 0.32, ring: false, moon: false },
+          europa: { body: 0xdbeafe, band: 0x93c5fd, atmos: 0x7dd3fc, atmosOpacity: 0.15, ring: false, moon: false },
+        };
+        const spec = bodySpecs[bodyKey] || {
+          body: type === "solar_system" ? 0x0284c7 : 0x64748b,
+          band: type === "solar_system" ? 0xbae6fd : 0xcbd5e1,
+          atmos: type === "solar_system" ? 0x38bdf8 : 0x94a3b8,
+          atmosOpacity: 0.16,
+          ring: type === "solar_system",
+          ringColor: 0x94a3b8,
+          moon: true,
+        };
+
+        const segs = isSoftwareGl ? 24 : 48;
+        const planetGeo = new THREE.SphereGeometry(1.55, segs, segs);
         const planetMat = new THREE.MeshStandardMaterial({
-          color: activePreset === "solar_system" ? 0x0284c7 : 0xe05638,
-          roughness: 0.65,
-          metalness: 0.2,
+          color: spec.body,
+          roughness: 0.68,
+          metalness: 0.18,
         });
         materialsRef.current.push(planetMat);
 
@@ -220,110 +353,303 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
         planet.receiveShadow = !isSoftwareGl;
         modelGroup.add(planet);
 
+        // Equatorial Cloud / Surface Feature Band Torus
+        const bandGeo = new THREE.TorusGeometry(1.56, 0.06, 12, segs);
+        const bandMat = new THREE.MeshStandardMaterial({
+          color: spec.band,
+          roughness: 0.35,
+          metalness: 0.05,
+        });
+        materialsRef.current.push(bandMat);
+        const band = new THREE.Mesh(bandGeo, bandMat);
+        band.rotation.x = Math.PI / 2;
+        modelGroup.add(band);
+
         // Atmosphere glow shell
-        const atmosGeo = new THREE.SphereGeometry(1.68, 36, 36);
+        const atmosGeo = new THREE.SphereGeometry(1.66, segs, segs);
         const atmosMat = new THREE.MeshStandardMaterial({
-          color: activePreset === "solar_system" ? 0x38bdf8 : 0xf97316,
+          color: spec.atmos,
           transparent: true,
-          opacity: 0.25,
+          opacity: spec.atmosOpacity,
           roughness: 0.1,
           depthWrite: false,
         });
         materialsRef.current.push(atmosMat);
-        const atmos = new THREE.Mesh(atmosGeo, atmosMat);
-        modelGroup.add(atmos);
+        modelGroup.add(new THREE.Mesh(atmosGeo, atmosMat));
 
-        // Planetary Ring
-        const ringGeo = new THREE.RingGeometry(2.2, 3.4, 64);
-        const ringMat = new THREE.MeshStandardMaterial({
-          color: 0x94a3b8,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.75,
-          roughness: 0.4,
-        });
-        materialsRef.current.push(ringMat);
-        const ring = new THREE.Mesh(ringGeo, ringMat);
-        ring.rotation.x = Math.PI / 2.3;
-        ring.rotation.y = 0.2;
-        modelGroup.add(ring);
+        // Planetary Rings (only for ringed bodies such as Saturn & Uranus)
+        if (spec.ring) {
+          const ringGeo = new THREE.RingGeometry(2.15, 3.35, 64);
+          const ringMat = new THREE.MeshStandardMaterial({
+            color: spec.ringColor ?? 0x94a3b8,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.72,
+            roughness: 0.4,
+            metalness: 0.25,
+          });
+          materialsRef.current.push(ringMat);
+          const ring = new THREE.Mesh(ringGeo, ringMat);
+          ring.rotation.x = Math.PI / 2.3;
+          ring.rotation.y = 0.2;
+          if (spec.ringTilt) ring.rotation.z = spec.ringTilt;
+          modelGroup.add(ring);
+        }
+
+        // Companion Moon / Moonlet
+        if (spec.moon) {
+          const moonGeo = new THREE.SphereGeometry(bodyKey === "pluto" ? 0.38 : 0.24, 16, 16);
+          const moonMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8, metalness: 0.1 });
+          materialsRef.current.push(moonMat);
+          const moon = new THREE.Mesh(moonGeo, moonMat);
+          moon.position.set(2.85, 0.35, 0.9);
+          modelGroup.add(moon);
+        }
       } else if (type === "satellite_orbit") {
-        // Earth with satellite in elliptical orbit
-        const earthGeo = new THREE.SphereGeometry(1.4, 40, 40);
+        // Earth with articulated spacecraft satellite (Gold Foil Bus + High-Gain Dish + Solar Wings)
+        const segs = isSoftwareGl ? 24 : 40;
+        const earthGeo = new THREE.SphereGeometry(1.4, segs, segs);
         const earthMat = new THREE.MeshStandardMaterial({
           color: 0x1e3a8a,
-          roughness: 0.4,
-          metalness: 0.3,
+          roughness: 0.45,
+          metalness: 0.25,
         });
         materialsRef.current.push(earthMat);
-        const earth = new THREE.Mesh(earthGeo, earthMat);
-        modelGroup.add(earth);
+        modelGroup.add(new THREE.Mesh(earthGeo, earthMat));
 
-        // Orbit trail (Torus / Line loop)
         const orbitCurve = new THREE.EllipseCurve(0, 0, 3.2, 2.6, 0, 2 * Math.PI, false, 0);
         const points = orbitCurve.getPoints(100);
         const orbitGeo = new THREE.BufferGeometry().setFromPoints(
           points.map((p) => new THREE.Vector3(p.x, 0, p.y))
         );
-        const orbitMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 });
+        const orbitMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 });
         const orbitLine = new THREE.Line(orbitGeo, orbitMat);
         orbitLine.rotation.x = Math.PI / 4;
         modelGroup.add(orbitLine);
 
-        // Satellite body (cube + solar panels)
         const satGroup = new THREE.Group();
-        const bodyGeo = new THREE.BoxGeometry(0.3, 0.3, 0.4);
-        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.9, roughness: 0.2 });
-        const panelGeo = new THREE.BoxGeometry(1.2, 0.02, 0.3);
-        const panelMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.8, roughness: 0.1 });
-        materialsRef.current.push(bodyMat, panelMat);
+        const bodyGeo = new THREE.BoxGeometry(0.36, 0.36, 0.48);
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.92, roughness: 0.24 });
+        const panelGeo = new THREE.BoxGeometry(1.65, 0.03, 0.38);
+        const panelMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.8, roughness: 0.14 });
+        const dishGeo = new THREE.ConeGeometry(0.16, 0.12, 16, 1, true);
+        const dishMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide });
+        materialsRef.current.push(bodyMat, panelMat, dishMat);
 
         satGroup.add(new THREE.Mesh(bodyGeo, bodyMat));
         satGroup.add(new THREE.Mesh(panelGeo, panelMat));
+        const dish = new THREE.Mesh(dishGeo, dishMat);
+        dish.rotation.x = Math.PI / 2;
+        dish.position.set(0, 0, 0.3);
+        satGroup.add(dish);
         satGroup.position.set(2.8, 1.2, 0);
         modelGroup.add(satGroup);
       } else {
-        // Generic Mesh / Torus Knot
-        const knotGeo = new THREE.TorusKnotGeometry(1.2, 0.35, 128, 32);
-        const knotMat = new THREE.MeshPhysicalMaterial({
-          color: 0x6366f1,
+        // Composite 7-Part Kinetic Sculpture (Pedestal + Extruded Octagonal Core + Etched Plate + Torus Knot + Gimbal Rings + Beacon Nodes)
+        const basePoints = [
+          new THREE.Vector2(0, -1.75),
+          new THREE.Vector2(1.45, -1.75),
+          new THREE.Vector2(1.35, -1.55),
+          new THREE.Vector2(1.0, -1.45),
+          new THREE.Vector2(0.85, -1.2),
+          new THREE.Vector2(0, -1.2),
+        ];
+        const pedestalGeo = new THREE.LatheGeometry(basePoints, 32);
+        const pedestalMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
           metalness: 0.85,
-          roughness: 0.18,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.1,
+          roughness: 0.25,
         });
+        materialsRef.current.push(pedestalMat);
+        const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
+        pedestal.castShadow = !isSoftwareGl;
+        pedestal.receiveShadow = !isSoftwareGl;
+        modelGroup.add(pedestal);
+
+        // Etched Calibration Disc seated just above pedestal (polygonOffset prevents Z-fighting)
+        const deckGeo = new THREE.CircleGeometry(1.42, 48);
+        const deckMat = new THREE.MeshStandardMaterial({
+          map: deckTexture,
+          roughness: 0.65,
+          metalness: 0.15,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        });
+        materialsRef.current.push(deckMat);
+        const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+        deckMesh.rotation.x = -Math.PI / 2;
+        deckMesh.position.y = -1.53;
+        modelGroup.add(deckMesh);
+
+        // Beveled ExtrudeGeometry Octagonal Core Housing
+        const octShape = new THREE.Shape();
+        for (let i = 0; i < 8; i++) {
+          const angle = (i / 8) * Math.PI * 2;
+          const x = Math.cos(angle) * 0.72;
+          const y = Math.sin(angle) * 0.72;
+          if (i === 0) octShape.moveTo(x, y);
+          else octShape.lineTo(x, y);
+        }
+        octShape.closePath();
+        const housingGeo = new THREE.ExtrudeGeometry(octShape, {
+          depth: 0.22,
+          bevelEnabled: true,
+          bevelThickness: 0.04,
+          bevelSize: 0.04,
+          bevelSegments: 2,
+        });
+        housingGeo.center();
+        const housingMat = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.62,
+          metalness: 0.25,
+        });
+        materialsRef.current.push(housingMat);
+        const housing = new THREE.Mesh(housingGeo, housingMat);
+        housing.rotation.x = Math.PI / 2;
+        housing.position.y = -1.06;
+        modelGroup.add(housing);
+
+        // Primary Torus Knot Core
+        const knotGeo = new THREE.TorusKnotGeometry(0.92, 0.24, isSoftwareGl ? 48 : 112, isSoftwareGl ? 16 : 28);
+        const knotMat = isSoftwareGl
+          ? new THREE.MeshStandardMaterial({
+              color: 0x6366f1,
+              metalness: 0.88,
+              roughness: 0.16,
+            })
+          : new THREE.MeshPhysicalMaterial({
+              color: 0x6366f1,
+              metalness: 0.88,
+              roughness: 0.16,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.08,
+            });
         materialsRef.current.push(knotMat);
         const knot = new THREE.Mesh(knotGeo, knotMat);
+        knot.position.y = 0.28;
         knot.castShadow = !isSoftwareGl;
         modelGroup.add(knot);
+
+        // Dual Gimbal Stabilizer Rings
+        const outerGimbalGeo = new THREE.TorusGeometry(1.52, 0.045, 12, 64);
+        const innerGimbalGeo = new THREE.TorusGeometry(1.34, 0.035, 12, 64);
+        const outerGimbalMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.92, roughness: 0.18 });
+        const innerGimbalMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.22 });
+        materialsRef.current.push(outerGimbalMat, innerGimbalMat);
+
+        const outerGimbal = new THREE.Mesh(outerGimbalGeo, outerGimbalMat);
+        outerGimbal.position.y = 0.28;
+        outerGimbal.rotation.x = Math.PI / 3;
+        modelGroup.add(outerGimbal);
+
+        const innerGimbal = new THREE.Mesh(innerGimbalGeo, innerGimbalMat);
+        innerGimbal.position.y = 0.28;
+        innerGimbal.rotation.y = Math.PI / 4;
+        innerGimbal.rotation.x = -Math.PI / 5;
+        modelGroup.add(innerGimbal);
+
+        // 4 Radial Sensor Nodes
+        const nodeGeo = new THREE.OctahedronGeometry(0.11, 0);
+        const nodeMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.6 });
+        materialsRef.current.push(nodeMat);
+        for (let k = 0; k < 4; k++) {
+          const theta = (k * Math.PI) / 2;
+          const node = new THREE.Mesh(nodeGeo, nodeMat);
+          node.position.set(Math.cos(theta) * 1.52, 0.28, Math.sin(theta) * 1.52);
+          modelGroup.add(node);
+        }
       }
     };
 
     buildScene(activePreset);
 
-    // Animation Loop
-    let animationFrameId: number;
-    const clock = new THREE.Clock();
+    // Pre-allocated math helpers outside render loop
+    let animationFrameId = 0;
+    let swTimerId: ReturnType<typeof setTimeout> | null = null;
+    let activeGlSync: WebGLSync | null = null;
+    let disposed = false;
+    let lastTimeMs = performance.now();
 
-    const animate = () => {
-      const delta = clock.getDelta();
+    const afterDraw = (cb: () => void) => {
+      if (disposed) return;
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (!gl || typeof gl.fenceSync !== "function") {
+        swTimerId = setTimeout(() => {
+          if (!disposed) cb();
+        }, 80);
+        return;
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      activeGlSync = sync;
+      gl.flush();
+      const poll = () => {
+        if (disposed) {
+          if (sync) {
+            try {
+              gl.deleteSync(sync);
+            } catch {}
+          }
+          return;
+        }
+        const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+        if (state === gl.UNSIGNALED) {
+          swTimerId = setTimeout(poll, 5);
+        } else {
+          if (sync) {
+            try {
+              gl.deleteSync(sync);
+            } catch {}
+          }
+          if (activeGlSync === sync) activeGlSync = null;
+          swTimerId = setTimeout(() => {
+            if (!disposed) cb();
+          }, 80);
+        }
+      };
+      swTimerId = setTimeout(poll, 5);
+    };
 
-      if (autoRotate && modelGroup) {
-        modelGroup.rotation.y += 0.4 * delta * rotationSpeed;
-        modelGroup.rotation.x += 0.15 * delta * rotationSpeed;
+    const tick = () => {
+      if (disposed) return;
+      const nowMs = performance.now();
+      const delta = Math.min((nowMs - lastTimeMs) / 1000, 0.05);
+      lastTimeMs = nowMs;
+
+      if (autoRotateRef.current && modelGroup) {
+        modelGroup.rotation.y += 0.4 * delta * rotationSpeedRef.current;
+        modelGroup.rotation.x += 0.15 * delta * rotationSpeedRef.current;
+      }
+
+      if (desiredCameraPosRef.current && desiredTargetRef.current) {
+        const alpha = 1 - Math.exp(-8 * delta);
+        camera.position.lerp(desiredCameraPosRef.current, alpha);
+        controls.target.lerp(desiredTargetRef.current, alpha);
+        if (camera.position.distanceTo(desiredCameraPosRef.current) < 0.03) {
+          camera.position.copy(desiredCameraPosRef.current);
+          controls.target.copy(desiredTargetRef.current);
+          desiredCameraPosRef.current = null;
+          desiredTargetRef.current = null;
+        }
       }
 
       controls.update();
       renderer.render(scene, camera);
-      animationFrameId = requestAnimationFrame(animate);
+
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        animationFrameId = requestAnimationFrame(tick);
+      }
     };
 
-    animate();
+    tick();
 
     // Resize handler
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth;
+      const w = container.clientWidth || 600;
       const h = typeof height === "number" ? height : 420;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -333,15 +659,41 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
     window.addEventListener("resize", handleResize);
 
     return () => {
+      disposed = true;
       window.removeEventListener("resize", handleResize);
+      controls.removeEventListener("start", cancelCameraTween);
       cancelAnimationFrame(animationFrameId);
+      if (swTimerId) clearTimeout(swTimerId);
+      if (activeGlSync) {
+        try {
+          const gl = renderer.getContext() as WebGL2RenderingContext;
+          gl?.deleteSync?.(activeGlSync);
+        } catch {}
+        activeGlSync = null;
+      }
+      scene.traverse((obj: any) => {
+        if (obj.geometry && typeof obj.geometry.dispose === "function") {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m: any) => m?.dispose?.());
+          } else if (typeof obj.material.dispose === "function") {
+            obj.material.dispose();
+          }
+        }
+      });
+      deckTexture.dispose();
+      envTarget?.dispose();
+      contactPlaneGeo.dispose();
+      contactPlaneMat.dispose();
       controls.dispose();
       renderer.dispose();
-      if (container && renderer.domElement) {
+      if (container && renderer.domElement && renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [activePreset, autoRotate, rotationSpeed, height]);
+  }, [activePreset, height, modelIdentifier]);
 
   // Wireframe toggle
   useEffect(() => {
@@ -354,7 +706,8 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
 
   return (
     <div
-      className={`relative w-full rounded-none border border-slate-800 bg-[#060810] overflow-hidden ${
+      data-testid="threed-viewer"
+      className={`relative w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#060810] overflow-hidden ${
         isFullscreen ? "fixed inset-0 z-50 h-screen" : ""
       }`}
     >
@@ -373,27 +726,70 @@ export const ThreeDViewer: React.FC<ThreeDViewerProps> = ({
         </div>
       </div>
 
-      {/* Top-Right Action Badges */}
-      <div className="absolute top-3 right-4 z-10 flex items-center space-x-2">
+      {/* Top-Right Camera & Fullscreen Action Badges */}
+      <div className="absolute top-3 right-4 z-10 flex items-center space-x-1.5 font-mono text-[10px]">
         <button
+          type="button"
+          onClick={() => setCameraPreset("reset")}
+          className="px-2 h-7 bg-slate-900/90 border border-slate-700 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/60"
+          title="Reset Camera View"
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          onClick={() => setCameraPreset("top")}
+          className="px-2 h-7 bg-slate-900/90 border border-slate-700 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/60"
+          title="Top Overhead View"
+        >
+          Top
+        </button>
+        <button
+          type="button"
+          onClick={() => setCameraPreset("side")}
+          className="px-2 h-7 bg-slate-900/90 border border-slate-700 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/60"
+          title="Side Elevation View"
+        >
+          Side
+        </button>
+        <button
+          type="button"
           onClick={() => setIsFullscreen(!isFullscreen)}
-          className="flex h-7 w-7 items-center justify-center bg-slate-900/80 border border-slate-700 text-slate-400 hover:text-white"
+          aria-label={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+          className="flex h-7 w-7 items-center justify-center bg-slate-900/90 border border-slate-700 text-slate-400 hover:text-white"
           title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
         >
           {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
         </button>
       </div>
 
-      {/* 3D WebGL Canvas Container */}
-      <div
-        ref={mountRef}
-        className="w-full cursor-grab active:cursor-grabbing"
-        style={{ height: isFullscreen ? "100vh" : height }}
-      />
+      {/* 3D WebGL Canvas Container or Fallback */}
+      {webglError ? (
+        <div
+          className="w-full flex flex-col items-center justify-center p-6 text-center bg-slate-950 border-y border-slate-800"
+          style={{ height: isFullscreen ? "100vh" : height }}
+        >
+          <Globe className="w-8 h-8 text-amber-400 mb-2" />
+          <div className="text-xs font-mono font-bold text-amber-300">WebGL 3D Viewport Unavailable</div>
+          <p className="text-[11px] font-mono text-slate-400 max-w-md mt-1">{webglError}</p>
+        </div>
+      ) : (
+        <div
+          ref={mountRef}
+          className="w-full cursor-grab active:cursor-grabbing"
+          style={{ height: isFullscreen ? "100vh" : height }}
+        />
+      )}
 
-      {/* Collapsible Bottom Control Dock (Strictly following zero viewport occlusion rule) */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[95%] max-w-xl">
-        <div className="border border-slate-800 bg-slate-950/90 shadow-2xl">
+      {/* Collapsible Bottom Control Dock (Zero viewport occlusion when inline) */}
+      <div
+        className={
+          isFullscreen
+            ? "absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[95%] max-w-xl"
+            : "relative z-20 w-full border-t border-slate-800 bg-slate-950/95"
+        }
+      >
+        <div className={isFullscreen ? "border border-slate-800 bg-slate-950/90 shadow-2xl" : ""}>
           {/* Header toggle */}
           <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-800/80 text-[11px] font-mono text-slate-400">
             <span className="flex items-center space-x-2">

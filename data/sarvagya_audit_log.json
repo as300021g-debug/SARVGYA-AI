@@ -1,115 +1,330 @@
 [
   {
     "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_AUTO",
-    "modelUsed": "gemini-3.1-flash-lite",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-3.5-flash-lite",
     "toolsInvoked": [],
     "approvalGranted": true,
     "success": true,
-    "details": "Execution took 4463ms. Category: education. Complexity: 1",
-    "id": "audit-1794493281713-gm0d",
-    "timestamp": "2026-11-12T14:21:21.713Z"
+    "details": "Execution took 2639ms. Category: simple. Complexity: 1",
+    "id": "audit-1797250299761-4wz3",
+    "timestamp": "2026-12-14T12:11:39.761Z"
   },
   {
     "initiator": "SARVAGYA_ORCHESTRATOR",
     "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.1-flash-lite",
+    "modelUsed": "gemini-flash-lite-latest",
     "toolsInvoked": [],
     "approvalGranted": true,
     "success": true,
-    "details": "Execution took 83002ms. Category: simple. Complexity: 1",
-    "id": "audit-1794491718589-hvzx",
-    "timestamp": "2026-11-12T13:55:18.589Z"
-  },
-  {
-    "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.1-flash-lite",
-    "toolsInvoked": [],
-    "approvalGranted": true,
-    "success": true,
-    "details": "Execution took 6554ms. Category: simple. Complexity: 1",
-    "id": "audit-1794491702212-4rk4",
-    "timestamp": "2026-11-12T13:55:02.212Z"
-  },
-  {
-    "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.1-flash-lite",
-    "toolsInvoked": [],
-    "approvalGranted": true,
-    "success": true,
-    "details": "Execution took 77066ms. Category: simple. Complexity: 1",
-    "id": "audit-1794491677451-4vx1",
-    "timestamp": "2026-11-12T13:54:37.451Z"
-  },
-  {
-    "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.1-flash-lite",
-    "toolsInvoked": [],
-    "approvalGranted": true,
-    "success": true,
-    "details": "Execution took 9009ms. Category: simple. Complexity: 1",
-    "id": "audit-1794491583573-ijia",
-    "timestamp": "2026-11-12T13:53:03.573Z"
-  },
-  {
-    "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.1-flash-lite",
-    "toolsInvoked": [],
-    "approvalGranted": true,
-    "success": true,
-    "details": "Execution took 6201ms. Category: simple. Complexity: 1",
-    "id": "audit-1794491532869-p1bn",
-    "timestamp": "2026-11-12T13:52:12.869Z"
-  },
-  {
-    "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.1-flash-lite",
-    "toolsInvoked": [],
-    "approvalGranted": true,
-    "success": true,
-    "details": "Execution took 8486ms. Category: simple. Complexity: 1",
-    "id": "audit-1794048165597-utsp",
-    "timestamp": "2026-11-07T10:42:45.597Z"
-  },
-  {
-    "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.1-flash-lite",
-    "toolsInvoked": [],
-    "approvalGranted": true,
-    "success": true,
-    "details": "Execution took 6559ms. Category: simple. Complexity: 1",
-    "id": "audit-1793613483403-k5f1",
-    "timestamp": "2026-11-02T09:58:03.403Z"
-  },
-  {
-    "initiator": "SARVAGYA_ORCHESTRATOR",
-    "action": "ORCHESTRATE_QUICK",
-    "modelUsed": "gemini-3.8-flash",
-    "toolsInvoked": [],
-    "approvalGranted": true,
-    "success": true,
-    "details": "Execution took 537ms. Category: simple. Complexity: 1",
-    "id": "audit-1793613204077-n490",
-    "timestamp": "2026-11-02T09:53:24.077Z"
+    "details": "Execution took 6364ms. Category: simple. Complexity: 1",
+    "id": "audit-1797248907840-0q05",
+    "timestamp": "2026-12-14T11:48:27.840Z"
   },
   {
     "initiator": "SARVAGYA_ORCHESTRATOR",
     "action": "ORCHESTRATE_AUTO",
-    "modelUsed": "gpt-6-astra",
+    "modelUsed": "gemini-3-flash-preview",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1803ms. Category: education. Complexity: 1",
+    "id": "audit-1797247823873-4zjs",
+    "timestamp": "2026-12-14T11:30:23.873Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3-flash-preview",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 7369ms. Category: education. Complexity: 1",
+    "id": "audit-1797247763008-ttfk",
+    "timestamp": "2026-12-14T11:29:23.008Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_CODING",
+    "modelUsed": "gemini-3.1-flash-lite-preview",
     "toolsInvoked": [
-      "travel_search",
+      "code_execution"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 6670ms. Category: coding. Complexity: 1",
+    "id": "audit-1797065392320-q47r",
+    "timestamp": "2026-12-12T08:49:52.320Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_COUNCIL",
+    "modelUsed": "All-In-One Ensemble (gemini-3.5-flash-lite + gemini-flash-lite-latest)",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 11950ms. Category: simple. Complexity: 1",
+    "id": "audit-1797065341172-28im",
+    "timestamp": "2026-12-12T08:49:01.172Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [
       "web_search"
     ],
     "approvalGranted": true,
     "success": true,
-    "details": "Execution took 6348ms. Category: travel_planning. Complexity: 1",
-    "id": "audit-1793519161141-b8cn",
-    "timestamp": "2026-11-01T07:46:01.141Z"
+    "details": "Execution took 2124ms. Category: research. Complexity: 4",
+    "id": "audit-1796998468133-ed25",
+    "timestamp": "2026-12-11T14:14:28.133Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 4133ms. Category: simple. Complexity: 1",
+    "id": "audit-1796968728072-am6a",
+    "timestamp": "2026-12-11T05:58:48.072Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1199ms. Category: simple. Complexity: 1",
+    "id": "audit-1796968701399-zdh7",
+    "timestamp": "2026-12-11T05:58:21.399Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [
+      "web_search"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1814ms. Category: research. Complexity: 1",
+    "id": "audit-1796968675020-q2mt",
+    "timestamp": "2026-12-11T05:57:55.020Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [
+      "code_execution"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 2197ms. Category: reasoning. Complexity: 4",
+    "id": "audit-1796968673200-jz4a",
+    "timestamp": "2026-12-11T05:57:53.200Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 2207ms. Category: simple. Complexity: 1",
+    "id": "audit-1796968670968-oapp",
+    "timestamp": "2026-12-11T05:57:50.968Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-flash-latest",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 6294ms. Category: education. Complexity: 4",
+    "id": "audit-1796968668750-nv96",
+    "timestamp": "2026-12-11T05:57:48.750Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [
+      "web_search"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1334ms. Category: research. Complexity: 1",
+    "id": "audit-1796968594821-bwv0",
+    "timestamp": "2026-12-11T05:56:34.821Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [
+      "code_execution"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 2400ms. Category: reasoning. Complexity: 4",
+    "id": "audit-1796968593480-9lyd",
+    "timestamp": "2026-12-11T05:56:33.480Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1726ms. Category: simple. Complexity: 1",
+    "id": "audit-1796968591043-m0k6",
+    "timestamp": "2026-12-11T05:56:31.043Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-flash-latest",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 7897ms. Category: education. Complexity: 4",
+    "id": "audit-1796968589307-d706",
+    "timestamp": "2026-12-11T05:56:29.307Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 2466ms. Category: education. Complexity: 1",
+    "id": "audit-1796968103253-m4mf",
+    "timestamp": "2026-12-11T05:48:23.253Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [
+      "web_search"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1260ms. Category: research. Complexity: 1",
+    "id": "audit-1796968100775-g1wf",
+    "timestamp": "2026-12-11T05:48:20.775Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [
+      "web_search"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1305ms. Category: research. Complexity: 1",
+    "id": "audit-1796968099503-i5e5",
+    "timestamp": "2026-12-11T05:48:19.503Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_CODING",
+    "modelUsed": "gemini-3-flash-preview",
+    "toolsInvoked": [
+      "code_execution"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 5594ms. Category: coding. Complexity: 1",
+    "id": "audit-1796635521454-4ljo",
+    "timestamp": "2026-12-07T09:25:21.454Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_CODING",
+    "modelUsed": "gemini-3-flash-preview",
+    "toolsInvoked": [
+      "code_execution"
+    ],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 5655ms. Category: coding. Complexity: 1",
+    "id": "audit-1796635284982-pzl0",
+    "timestamp": "2026-12-07T09:21:24.982Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_ASTRA",
+    "modelUsed": "gemini-4-hydrogen",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 4179ms. Category: simple. Complexity: 1",
+    "id": "audit-1796375234361-58o2",
+    "timestamp": "2026-12-04T09:07:14.361Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-3.5-flash-lite",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1041ms. Category: education. Complexity: 4",
+    "id": "audit-1796325323515-54tx",
+    "timestamp": "2026-12-03T19:15:23.515Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-flash-lite-latest",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 719ms. Category: simple. Complexity: 1",
+    "id": "audit-1795962305848-w556",
+    "timestamp": "2026-11-29T14:25:05.848Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-flash-lite-latest",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1125ms. Category: education. Complexity: 4",
+    "id": "audit-1795957655896-au9c",
+    "timestamp": "2026-11-29T13:07:35.896Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_AUTO",
+    "modelUsed": "gemini-flash-lite-latest",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 1058ms. Category: education. Complexity: 4",
+    "id": "audit-1795858379621-kri8",
+    "timestamp": "2026-11-28T09:32:59.621Z"
+  },
+  {
+    "initiator": "SARVAGYA_ORCHESTRATOR",
+    "action": "ORCHESTRATE_QUICK",
+    "modelUsed": "gemini-flash-lite-latest",
+    "toolsInvoked": [],
+    "approvalGranted": true,
+    "success": true,
+    "details": "Execution took 602ms. Category: simple. Complexity: 1",
+    "id": "audit-1795799172383-s9w2",
+    "timestamp": "2026-11-27T17:06:12.383Z"
   }
 ]

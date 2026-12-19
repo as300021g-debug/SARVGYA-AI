@@ -1,0 +1,31 @@
+{
+  "profile": {
+    "name": "Sarvagya Commander",
+    "avatar": "⚡",
+    "theme": "dark",
+    "goal": "Supercharged Intelligence & Multimodal Research",
+    "interests": "Deep Learning, Quantitative Finance, Bioscience, Spatial Navigation, Deal Intelligence",
+    "created": "2026-11-27T16:50:06.531Z",
+    "learningStyle": "Interactive Multi-Model",
+    "pacing": "Rapid & Adaptive",
+    "allowGoogleSearch": true,
+    "allowOfficeFeed": true,
+    "allowSelfUpdates": true,
+    "communicationStyle": "Analytical, Insightful & Direct",
+    "interactionCount": 42,
+    "brainwaveProfile": "Beta",
+    "soundscapeEnabled": false,
+    "soundscapeVolume": 0.35,
+    "pinnedApps": [
+      "google-drive",
+      "google-sheets",
+      "gmail",
+      "gemini-live",
+      "buyhatke",
+      "stocks"
+    ]
+  },
+  "plugins": [],
+  "memories": [],
+  "updatedAt": "2026-12-16T10:40:58.491Z"
+}

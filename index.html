@@ -5,62 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SARVAGYA AI — Universal Super-Intelligence Platform | Created by Aryan Sharma</title>
     <meta property="og:title" content="SARVAGYA AI — Universal Super-Intelligence Platform | Created by Aryan Sharma" />
-    <meta name="description" content="The ultimate universal personal AI super-intelligence platform — Made in India and created by Aryan Sharma. Unifies Google Gemini, OpenAI GPT-6 Astra, Anthropic Claude Opus 5.5, DeepSeek V4 Pro, live planetary satellite maps, global flight tracking, IRCTC live railway telemetry, and real-time quantitative market intelligence." />
-    <meta property="og:description" content="The ultimate universal personal AI super-intelligence platform — Made in India and created by Aryan Sharma. Unifies Google Gemini, OpenAI GPT-6 Astra, Anthropic Claude Opus 5.5, DeepSeek V4 Pro, live planetary satellite maps, global flight tracking, IRCTC live railway telemetry, and real-time quantitative market intelligence." />
-    <script>
-      // Cleanly filter Vite HMR WebSocket notices in cloud iframe reverse-proxy environment
-      (function() {
-        var isWsNoise = function(val) {
-          if (!val) return false;
-          var str = typeof val === 'string' ? val : (val.message || String(val));
-          return (
-            str.indexOf('WebSocket') !== -1 ||
-            str.indexOf('websocket') !== -1 ||
-            str.indexOf('closed without opened') !== -1 ||
-            str.indexOf('[vite] failed to connect') !== -1 ||
-            str.indexOf('[vite] connecting...') !== -1
-          );
-        };
-
-        var filterArgs = function(args) {
-          return Array.prototype.slice.call(args).some(isWsNoise);
-        };
-
-        var origError = console.error;
-        console.error = function() {
-          if (filterArgs(arguments)) return;
-          origError.apply(console, arguments);
-        };
-
-        var origWarn = console.warn;
-        console.warn = function() {
-          if (filterArgs(arguments)) return;
-          origWarn.apply(console, arguments);
-        };
-
-        var origInfo = console.info;
-        console.info = function() {
-          if (filterArgs(arguments)) return;
-          origInfo.apply(console, arguments);
-        };
-
-        window.addEventListener('unhandledrejection', function(event) {
-          if (isWsNoise(event.reason)) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-          }
-        });
-
-        window.addEventListener('error', function(event) {
-          if (isWsNoise(event.message) || isWsNoise(event.error)) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-          }
-        });
-      })();
-    </script>
+    <meta name="description" content="SARVAGYA AI — Universal Multi-Model Intelligence Platform created by Aryan Sharma. Unifies Google Gemini models, opt-in external OpenAI/Anthropic/DeepSeek adapters, Google Search grounding, live ADS-B flight tracking, orbital satellite telemetry, and live Yahoo Finance market analytics." />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#020617" />
+    <meta property="og:description" content="SARVAGYA AI — Universal Multi-Model Intelligence Platform created by Aryan Sharma. Unifies Google Gemini models, opt-in external OpenAI/Anthropic/DeepSeek adapters, Google Search grounding, live ADS-B flight tracking, orbital satellite telemetry, and live Yahoo Finance market analytics." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-900 dark:selection:text-cyan-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

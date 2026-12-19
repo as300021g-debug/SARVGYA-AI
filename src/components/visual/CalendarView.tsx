@@ -22,17 +22,46 @@ export interface CalendarViewProps {
   initialDate?: string;
 }
 
+const formatIsoDate = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const addDaysIso = (base: Date, days: number): string => {
+  const copy = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
+  return formatIsoDate(copy);
+};
+
 export const CalendarView: React.FC<CalendarViewProps> = ({
   title = "Universal Agenda & Schedule",
-  events = [
-    { id: "ev-1", title: "JWST Deep Field L2 Telemetry Sync", date: "2026-10-27", time: "14:00", category: "orbit", description: "Receives spectrographic downlink via Deep Space Network." },
-    { id: "ev-2", title: "NVDA & Big Tech Earnings Call", date: "2026-10-28", time: "16:30", category: "market", description: "Q3 earnings release and guidance conference." },
-    { id: "ev-3", title: "Quantum Computing Seminar", date: "2026-10-29", time: "10:00", category: "study", description: "Superconducting qubits & error mitigation protocols." },
-    { id: "ev-4", title: "Executive Workspace Sync", date: "2026-10-31", time: "11:00", category: "workspace", description: "Quarterly roadmap review in Google Docs and Drive." },
-  ],
+  events: providedEvents,
+  initialDate,
 }) => {
-  const [currentMonth, setCurrentMonth] = useState(new Date(2026, 9, 1)); // Oct 2026
-  const [selectedDate, setSelectedDate] = useState<string>("2026-10-27");
+  const events = React.useMemo<CalendarEvent[]>(() => {
+    if (providedEvents && providedEvents.length > 0) return providedEvents;
+    const today = new Date();
+    return [
+      { id: "ev-1", title: "Deep Field Telemetry Sync", date: formatIsoDate(today), time: "14:00", category: "orbit", description: "Scheduled spectrographic and orbital downlink review." },
+      { id: "ev-2", title: "Equities & Macro Watch", date: addDaysIso(today, 1), time: "16:30", category: "market", description: "Market session review and catalyst tracking." },
+      { id: "ev-3", title: "Quantum Computing Seminar", date: addDaysIso(today, 2), time: "10:00", category: "study", description: "Superconducting qubits & error mitigation protocols." },
+      { id: "ev-4", title: "Executive Workspace Sync", date: addDaysIso(today, 4), time: "11:00", category: "workspace", description: "Roadmap review in Google Docs and Drive." },
+    ];
+  }, [providedEvents]);
+
+  const anchorDateStr = initialDate || events[0]?.date || formatIsoDate(new Date());
+  const anchorParsed = React.useMemo(() => {
+    const parts = anchorDateStr.split("-").map(Number);
+    if (parts.length === 3 && !parts.some(Number.isNaN)) {
+      return new Date(parts[0], parts[1] - 1, 1);
+    }
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  }, [anchorDateStr]);
+
+  const [currentMonth, setCurrentMonth] = useState(anchorParsed);
+  const [selectedDate, setSelectedDate] = useState<string>(anchorDateStr);
 
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
@@ -58,27 +87,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const getCategoryColor = (cat?: string) => {
     switch (cat) {
       case "orbit":
-        return "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
+        return "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/40";
       case "market":
-        return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
+        return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40";
       case "study":
-        return "bg-purple-500/20 text-purple-300 border-purple-500/40";
+        return "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/40";
       case "workspace":
-        return "bg-amber-500/20 text-amber-300 border-amber-500/40";
+        return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40";
       default:
-        return "bg-slate-700/30 text-slate-300 border-slate-600";
+        return "bg-slate-200 dark:bg-slate-700/30 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600";
     }
   };
 
   return (
-    <div className="w-full border border-slate-800 bg-[#060810] text-slate-200">
+    <div className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#060810] text-slate-800 dark:text-slate-200">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-800 p-3">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 p-3">
         <div className="flex items-center space-x-2">
-          <div className="flex h-6 w-6 items-center justify-center bg-cyan-950/60 border border-cyan-500/40 text-cyan-400">
+          <div className="flex h-6 w-6 items-center justify-center bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-500/40 text-cyan-600 dark:text-cyan-400">
             <CalendarIcon className="h-3.5 w-3.5" />
           </div>
-          <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
+          <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
             {title}
           </h4>
         </div>
@@ -86,16 +115,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div className="flex items-center space-x-2 font-mono text-xs">
           <button
             onClick={handlePrevMonth}
-            className="p-1 border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+            className="p-1 border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            aria-label="Previous month"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
-          <span className="font-bold text-slate-200">
+          <span className="font-bold text-slate-800 dark:text-slate-200">
             {monthNames[month]} {year}
           </span>
           <button
             onClick={handleNextMonth}
-            className="p-1 border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+            className="p-1 border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            aria-label="Next month"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
@@ -104,7 +135,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-0">
         {/* Calendar Grid */}
-        <div className="md:col-span-2 border-b md:border-b-0 md:border-r border-slate-800 p-4">
+        <div className="md:col-span-2 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-4">
           {/* Day Headers */}
           <div className="grid grid-cols-7 gap-1 text-center font-mono text-[10px] text-slate-500 mb-2">
             <span>SUN</span>
@@ -134,8 +165,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   onClick={() => setSelectedDate(dateStr)}
                   className={`h-12 p-1 border text-left flex flex-col justify-between font-mono text-xs transition-colors ${
                     isSelected
-                      ? "border-cyan-500 bg-cyan-950/40 text-cyan-300 font-bold"
-                      : "border-slate-800/80 bg-slate-950 hover:bg-slate-900/60 text-slate-300"
+                      ? "border-cyan-500 bg-cyan-500/15 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 font-bold"
+                      : "border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-900/60 text-slate-800 dark:text-slate-300"
                   }`}
                 >
                   <span className="text-[11px]">{dayNum}</span>
@@ -144,7 +175,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {dayEvents.map((e, idx) => (
                         <span
                           key={idx}
-                          className="h-1.5 w-1.5 bg-cyan-400 block"
+                          className="h-1.5 w-1.5 bg-cyan-500 dark:bg-cyan-400 block"
                           title={e.title}
                         />
                       ))}
@@ -159,7 +190,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         {/* Selected Day Agenda */}
         <div className="p-4 font-mono text-xs flex flex-col justify-between">
           <div>
-            <div className="text-[11px] font-bold uppercase text-slate-400 mb-3 border-b border-slate-800 pb-1">
+            <div className="text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-3 border-b border-slate-200 dark:border-slate-800 pb-1">
               AGENDA FOR {selectedDate}
             </div>
 
@@ -168,10 +199,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 {selectedEvents.map((ev) => (
                   <div
                     key={ev.id}
-                    className="p-2.5 border border-slate-800 bg-slate-950/60 space-y-1"
+                    className="p-2.5 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 space-y-1"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-200">{ev.title}</span>
+                      <span className="font-bold text-slate-900 dark:text-slate-200">{ev.title}</span>
                       {ev.category && (
                         <span
                           className={`text-[9px] uppercase px-1.5 py-0.5 border ${getCategoryColor(
@@ -183,13 +214,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
                     {ev.time && (
-                      <div className="flex items-center space-x-1 text-[10px] text-cyan-400">
+                      <div className="flex items-center space-x-1 text-[10px] text-cyan-700 dark:text-cyan-400">
                         <Clock className="h-3 w-3" />
                         <span>{ev.time}</span>
                       </div>
                     )}
                     {ev.description && (
-                      <div className="text-[11px] text-slate-400 pt-1">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400 pt-1">
                         {ev.description}
                       </div>
                     )}
@@ -197,13 +228,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="p-4 border border-dashed border-slate-800 text-slate-500 text-center text-[11px]">
+              <div className="p-4 border border-dashed border-slate-300 dark:border-slate-800 text-slate-500 text-center text-[11px]">
                 No scheduled operations or lectures for this date.
               </div>
             )}
           </div>
 
-          <div className="pt-3 border-t border-slate-800 text-[10px] text-slate-500">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500">
             Real-time synchronization with Google Workspace & orbital calendar telemetry.
           </div>
         </div>

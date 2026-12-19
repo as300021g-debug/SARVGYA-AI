@@ -13,13 +13,18 @@ self.onmessage = function (e) {
     
     streamTimer = setInterval(() => {
       tickCount++;
-      self.postMessage({
+      const ts = Date.now();
+      const baseEvent = {
         type: "NEW_DATA_ACQUIRED",
         status: "NEW_DATA_ACQUIRED",
-        timestamp: Date.now(),
+        timestamp: ts,
         tickIndex: tickCount,
-        payloadSize: Math.floor(Math.random() * 512) + 128,
         source: "client_background_worker"
+      };
+      const measuredBytes = new TextEncoder().encode(JSON.stringify(baseEvent)).length;
+      self.postMessage({
+        ...baseEvent,
+        payloadSize: measuredBytes
       });
     }, 1000);
 

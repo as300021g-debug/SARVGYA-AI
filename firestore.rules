@@ -24,47 +24,107 @@ service cloud.firestore {
     }
     function isValidUserBackup(data) {
       return data.keys().hasAll(['userId', 'userProfile', 'memories', 'plugins', 'updatedAt'])
-        && data.keys().size() >= 5
+        && data.keys().hasOnly(['userId', 'userProfile', 'memories', 'plugins', 'wishlist', 'updatedAt'])
         && data.userId is string
         && data.userId.size() <= 128
         && data.userProfile is map
         && data.memories is list
         && data.memories.size() <= 100
         && data.plugins is list
-        && data.plugins.size() <= 50;
+        && data.plugins.size() <= 50
+        && data.updatedAt is string
+        && data.updatedAt.size() <= 64
+        && (!('wishlist' in data) || (data.wishlist is list && data.wishlist.size() <= 50));
     }
     function isValidChatMessage(data) {
       return data.keys().hasAll(['role', 'content', 'timestamp'])
-        && data.keys().size() >= 3
+        && data.keys().hasOnly(['id', 'role', 'content', 'timestamp'])
+        && (!('id' in data) || (data.id is string && data.id.size() <= 128))
         && data.role is string
         && (data.role == 'user' || data.role == 'model')
         && data.content is string
-        && data.content.size() <= 50000;
+        && data.content.size() <= 50000
+        && data.timestamp is string
+        && data.timestamp.size() <= 64;
     }
     function isValidKeepNote(data) {
       return data.keys().hasAll(['id', 'title', 'authorId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'title', 'content', 'color', 'pinned', 'labels', 'checklist', 'authorId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id.size() <= 128
-        && data.title is string && data.title.size() <= 256
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 256
         && data.authorId is string && data.authorId.size() <= 128
+        && data.createdAt is string && data.createdAt.size() <= 64
         && (!('content' in data) || (data.content is string && data.content.size() <= 10000))
         && (!('color' in data) || (data.color is string && data.color.size() <= 32))
-        && (!('pinned' in data) || (data.pinned is bool));
+        && (!('pinned' in data) || (data.pinned is bool))
+        && (!('labels' in data) || (data.labels is string && data.labels.size() <= 256))
+        && (!('checklist' in data) || (data.checklist is list && data.checklist.size() <= 100))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+    function isValidPersonalMemory(data) {
+      return data.keys().hasAll(['id', 'category', 'fact', 'approved'])
+        && data.keys().hasOnly(['id', 'category', 'fact', 'approved', 'sensitivity', 'dateAdded'])
+        && data.id is string && data.id.size() <= 128
+        && data.category is string && data.category.size() <= 64
+        && data.fact is string && data.fact.size() <= 4000
+        && data.approved is bool
+        && (!('sensitivity' in data) || (data.sensitivity is string && data.sensitivity.size() <= 32))
+        && (!('dateAdded' in data) || (data.dateAdded is string && data.dateAdded.size() <= 64));
+    }
+    function isValidActionTask(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'command', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'command', 'intentSummary', 'domain', 'status', 'stepsJson', 'finalReport', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.command is string && data.command.size() > 0 && data.command.size() <= 4000
+        && data.status is string && data.status.size() <= 48
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('intentSummary' in data) || (data.intentSummary is string && data.intentSummary.size() <= 2000))
+        && (!('domain' in data) || (data.domain is string && data.domain.size() <= 64))
+        && (!('stepsJson' in data) || (data.stepsJson is string && data.stepsJson.size() <= 50000))
+        && (!('finalReport' in data) || (data.finalReport is string && data.finalReport.size() <= 20000));
+    }
+    function isValidActionApproval(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'actionType', 'title', 'toolName', 'argsHash', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'taskId', 'actionType', 'title', 'toolName', 'argsHash', 'status', 'createdAt', 'decidedAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.actionType is string && data.actionType.size() <= 64
+        && data.title is string && data.title.size() <= 256
+        && data.toolName is string && data.toolName.size() <= 128
+        && data.argsHash is string && data.argsHash.size() <= 128
+        && (data.status == 'PENDING' || data.status == 'APPROVED' || data.status == 'REJECTED' || data.status == 'EXPIRED')
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('taskId' in data) || (data.taskId is string && data.taskId.size() <= 128))
+        && (!('decidedAt' in data) || (data.decidedAt is string && data.decidedAt.size() <= 64));
+    }
+    function isValidActionWorkflow(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'enabled', 'stepsJson', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'enabled', 'stepsJson', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 160
+        && data.enabled is bool
+        && data.stepsJson is string && data.stepsJson.size() <= 30000
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600));
     }
 
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isOwner(userId) 
+      allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidUserBackup(incoming())
-        && incoming().userId == userId
-        && incoming().updatedAt == request.time;
+        && incoming().userId == userId;
       allow update: if isOwner(userId)
         && isValidId(userId)
         && isValidUserBackup(incoming())
         && incoming().userId == userId
         && incoming().userId == existing().userId
-        && incoming().updatedAt == request.time;
+        && incoming().diff(existing()).affectedKeys().hasOnly(['userProfile', 'memories', 'plugins', 'wishlist', 'updatedAt']);
       allow delete: if isOwner(userId);
 
       match /notes/{noteId} {
@@ -72,12 +132,16 @@ service cloud.firestore {
         allow create: if isOwner(userId)
           && isValidId(noteId)
           && isValidKeepNote(incoming())
+          && incoming().id == noteId
           && incoming().authorId == userId;
         allow update: if isOwner(userId)
           && isValidId(noteId)
           && isValidKeepNote(incoming())
+          && incoming().id == existing().id
           && incoming().authorId == userId
-          && incoming().authorId == existing().authorId;
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'color', 'pinned', 'labels', 'checklist', 'updatedAt']);
         allow delete: if isOwner(userId);
       }
 
@@ -86,13 +150,76 @@ service cloud.firestore {
         allow create: if isOwner(userId)
           && isValidId(chatId)
           && isValidChatMessage(incoming());
-        allow update, delete: if isOwner(userId);
+        allow update: if isOwner(userId)
+          && isValidId(chatId)
+          && isValidChatMessage(incoming())
+          && incoming().role == existing().role
+          && incoming().timestamp == existing().timestamp;
+        allow delete: if isOwner(userId);
       }
 
       match /memories/{memoryId} {
         allow get, list: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && isValidId(memoryId);
+        allow create: if isOwner(userId)
+          && isValidId(memoryId)
+          && isValidPersonalMemory(incoming())
+          && incoming().id == memoryId;
+        allow update: if isOwner(userId)
+          && isValidId(memoryId)
+          && isValidPersonalMemory(incoming())
+          && incoming().id == existing().id;
+        allow delete: if isOwner(userId);
+      }
+
+      match /ac_tasks/{taskId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(taskId)
+          && isValidActionTask(incoming())
+          && incoming().id == taskId
+          && incoming().ownerId == userId;
+        allow update: if isOwner(userId)
+          && isValidId(taskId)
+          && isValidActionTask(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'intentSummary', 'stepsJson', 'finalReport', 'updatedAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /ac_approvals/{approvalId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(approvalId)
+          && isValidActionApproval(incoming())
+          && incoming().id == approvalId
+          && incoming().ownerId == userId;
+        allow update: if isOwner(userId)
+          && isValidId(approvalId)
+          && isValidActionApproval(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().argsHash == existing().argsHash
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /ac_workflows/{workflowId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(workflowId)
+          && isValidActionWorkflow(incoming())
+          && incoming().id == workflowId
+          && incoming().ownerId == userId;
+        allow update: if isOwner(userId)
+          && isValidId(workflowId)
+          && isValidActionWorkflow(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'enabled', 'stepsJson', 'updatedAt']);
         allow delete: if isOwner(userId);
       }
     }

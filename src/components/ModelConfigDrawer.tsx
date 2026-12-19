@@ -9,20 +9,29 @@ import {
   Download,
   Upload,
   Check,
-  Key,
   Shield,
   Layers,
   Zap,
   Code,
   Eye,
   FileText,
-  Compass,
-  Activity,
-  CheckCircle2,
-  AlertCircle,
   RefreshCw,
+  BarChart3,
+  Trash2,
 } from "lucide-react";
 import { ModelParameters, CompanionProfileType } from "../types";
+import {
+  getApiUsageSummary,
+  clearApiUsageTelemetry,
+  ApiUsageSummary,
+} from "../lib/usageTracker";
+import {
+  HYPERPARAMETER_LIMITS,
+  SYSTEM_INSTRUCTION_PRESETS,
+  clampMaxOutputTokens,
+  clampTemperature,
+  clampTopP,
+} from "../lib/workspacePresets";
 
 export type IntelligenceMode =
   | "auto"
@@ -56,16 +65,20 @@ export const ModelConfigDrawer: React.FC<ModelConfigDrawerProps> = ({
   activeMode = "auto",
   onSelectMode,
 }) => {
-  const [openaiKey, setOpenaiKey] = useState<string>(() => localStorage.getItem("sarvagya_openai_key") || "");
-  const [anthropicKey, setAnthropicKey] = useState<string>(() => localStorage.getItem("sarvagya_anthropic_key") || "");
-  const [geminiKey, setGeminiKey] = useState<string>(() => localStorage.getItem("sarvagya_gemini_key") || "");
   const [testingProvider, setTestingProvider] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, { success: boolean; latencyMs?: number; message?: string }>>({});
   const [providerStatuses, setProviderStatuses] = useState<Record<string, any>>({});
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [usageSummary, setUsageSummary] = useState<ApiUsageSummary>(() => getApiUsageSummary());
+
+  useEffect(() => {
+    const syncUsage = () => setUsageSummary(getApiUsageSummary());
+    window.addEventListener("sarvagya:usage-updated", syncUsage);
+    return () => window.removeEventListener("sarvagya:usage-updated", syncUsage);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
+      setUsageSummary(getApiUsageSummary());
       fetch("/api/models/providers")
         .then((res) => res.json())
         .then((data) => {
@@ -78,35 +91,6 @@ export const ModelConfigDrawer: React.FC<ModelConfigDrawerProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const handleSaveKeys = async () => {
-    localStorage.setItem("sarvagya_openai_key", openaiKey.trim());
-    localStorage.setItem("sarvagya_anthropic_key", anthropicKey.trim());
-    localStorage.setItem("sarvagya_gemini_key", geminiKey.trim());
-
-    try {
-      const res = await fetch("/api/models/configure", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          openaiApiKey: openaiKey.trim(),
-          anthropicApiKey: anthropicKey.trim(),
-          geminiApiKey: geminiKey.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 2500);
-        // Refresh statuses
-        const statusRes = await fetch("/api/models/providers");
-        const statusData = await statusRes.json();
-        if (statusData.providers) setProviderStatuses(statusData.providers);
-      }
-    } catch (e) {
-      console.error("Save keys error:", e);
-    }
-  };
 
   const handleTestConnection = async (provider: string) => {
     setTestingProvider(provider);
@@ -155,17 +139,17 @@ export const ModelConfigDrawer: React.FC<ModelConfigDrawerProps> = ({
       id: "quick",
       title: "Fast Response",
       description: "Sub-second, low-latency execution for everyday questions",
-      provider: "Gemini 3.8 Flash / Lite",
+      provider: "Gemini 4 Hydrogen / 3.5 Flash-Lite",
       badge: "Instant",
-      icon: <Zap className="w-4 h-4 text-emerald-400" />,
+      icon: <Zap className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />,
     },
     {
       id: "reasoning",
       title: "Advanced Reasoning",
       description: "Deep test-time compute, mathematical proofs, and chain-of-thought",
-      provider: "Claude 3.7 / Gemini 4 Argon",
+      provider: "Gemini 4 Carbon / 3.1 Pro / Claude",
       badge: "Deep Think",
-      icon: <Cpu className="w-4 h-4 text-purple-400" />,
+      icon: <Cpu className="w-4 h-4 text-purple-500 dark:text-purple-400" />,
     },
     {
       id: "research",
@@ -179,7 +163,7 @@ export const ModelConfigDrawer: React.FC<ModelConfigDrawerProps> = ({
       id: "coding",
       title: "Coding Intelligence",
       description: "Full-stack code generation, refactoring, and automated testing",
-      provider: "Claude / GPT-6 / Gemini",
+      provider: "OpenAI GPT-4o / Claude / Gemini",
       badge: "Executable",
       icon: <Code className="w-4 h-4 text-amber-400" />,
     },
@@ -237,288 +221,408 @@ export const ModelConfigDrawer: React.FC<ModelConfigDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-lg h-full bg-slate-950 border-l border-slate-800 flex flex-col shadow-2xl p-6 overflow-y-auto space-y-6">
+      <div className="w-full max-w-lg h-full bg-white dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800 flex flex-col shadow-2xl p-6 overflow-y-auto space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <span className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+            <span className="p-2 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30">
               <Sliders className="w-5 h-5" />
             </span>
             <div>
-              <h2 className="text-base font-bold text-slate-100">SARVAGYA Central Brain & Engine Config</h2>
-              <span className="text-[11px] text-slate-400">Multi-Model Routing & Provider Management</span>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">SARVAGYA Central Brain &amp; Engine Config</h2>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Multi-Model Routing &amp; Provider Management</span>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition"
+            aria-label="Close configuration drawer"
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* 1. Intelligence Mode Presets */}
-        <div className="space-y-2.5">
+        {/* Active Model Selector & Live Telemetry */}
+        <div className="space-y-3 pt-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Brain className="w-3.5 h-3.5 text-cyan-400" />
+            <label htmlFor="drawer-active-model" className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Cpu className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-400" />
+              Active Primary Model
+            </label>
+            <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-mono">{params.model}</span>
+          </div>
+          <select
+            id="drawer-active-model"
+            value={params.model}
+            onChange={(e) => onUpdateParams({ model: e.target.value })}
+            className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:border-cyan-500"
+          >
+            <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Frontier Default)</option>
+            <option value="gemini-4-neon">Gemini 4 Neon (STEM &amp; Code)</option>
+            <option value="gemini-4-carbon">Gemini 4 Carbon (Deep Reasoning)</option>
+            <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Fast)</option>
+            <option value="gemini-flash-lite-latest">Gemini Flash-Lite Latest (Ultra Fast)</option>
+            <option value="gemini-3-flash-preview">Gemini 3 Flash Preview (Balanced Live)</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fast Workhorse)</option>
+            <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview (Deep Reasoning)</option>
+          </select>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <BarChart3 className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+                Live Session Usage &amp; Telemetry
+              </span>
+              {usageSummary.totalRequests > 0 && (
+                <button
+                  type="button"
+                  onClick={() => clearApiUsageTelemetry()}
+                  className="text-rose-500 dark:text-rose-400 hover:text-rose-600 dark:hover:text-rose-300 flex items-center gap-1 text-[10px]"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-[11px] tabular-nums">
+              <div className="p-2 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500">Requests</div>
+                <div className="font-mono font-bold text-slate-900 dark:text-slate-100">{usageSummary.totalRequests}</div>
+              </div>
+              <div className="p-2 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500">Avg Latency</div>
+                <div className="font-mono font-bold text-cyan-600 dark:text-cyan-300">{usageSummary.avgLatencyMs}ms</div>
+              </div>
+              <div className="p-2 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500">Est. Tokens</div>
+                <div className="font-mono font-bold text-emerald-600 dark:text-emerald-300">{usageSummary.totalEstimatedTokens}</div>
+              </div>
+            </div>
+            {Object.keys(usageSummary.modelCounts).length > 0 && (
+              <div className="flex flex-wrap gap-1 pt-1">
+                {Object.entries(usageSummary.modelCounts).map(([m, count]) => (
+                  <span key={m} className="text-[10px] font-mono px-2 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+                    {m}: {count}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 1. Intelligence Mode Presets */}
+        <div className="space-y-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Brain className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-400" />
               Intelligence Mode Presets
             </label>
-            <span className="text-[10px] text-cyan-400 font-mono">9 Modes</span>
+            <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-mono">9 Modes</span>
           </div>
           <div className="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto pr-1">
             {intelligenceModes.map((m) => (
-              <div
+              <button
                 key={m.id}
+                type="button"
                 onClick={() => onSelectMode && onSelectMode(m.id)}
-                className={`p-2.5 rounded-xl border text-xs cursor-pointer transition ${
+                className={`w-full text-left p-2.5 rounded-xl border text-xs cursor-pointer transition ${
                   activeMode === m.id
-                    ? "bg-cyan-950/40 border-cyan-500/80 text-cyan-100 shadow-md ring-1 ring-cyan-500/40"
-                    : "bg-slate-900/60 border-slate-800/80 hover:border-slate-700 text-slate-400"
+                    ? "bg-cyan-500/10 dark:bg-cyan-950/40 border-cyan-500/80 text-cyan-900 dark:text-cyan-100 shadow-md ring-1 ring-cyan-500/40"
+                    : "bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 text-slate-600 dark:text-slate-400"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-bold text-slate-200">
+                  <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-200">
                     {m.icon}
                     <span>{m.title}</span>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700 font-mono">
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-white dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 border border-slate-200 dark:border-slate-700 font-mono">
                     {m.badge}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1 pl-6">{m.description}</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 pl-6">{m.description}</p>
                 <div className="mt-1 pl-6 text-[10px] text-slate-500 font-mono">Engine: {m.provider}</div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
 
-        {/* 2. Provider API Credentials & Real Diagnostics */}
-        <div className="space-y-3 pt-3 border-t border-slate-800">
+        {/* 2. Server-Managed Engine Diagnostics */}
+        <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Key className="w-3.5 h-3.5 text-amber-400" />
-              Provider Credentials & Status
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+              Server Engine Diagnostics &amp; Routing
             </label>
-            <span className="text-[10px] text-emerald-400 font-mono">Zero Mock Telemetry</span>
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">Server-Side Only</span>
           </div>
 
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            SARVAGYA runs natively on Google Gemini with zero setup. You can optionally add OpenAI and Anthropic keys to activate frontier model comparison and the Multi-Model Council.
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            All AI models execute securely on the SARVAGYA server. Unconfigured external providers report API Key Required unless you explicitly enable Gemini Persona Fallback.
           </p>
 
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 cursor-pointer">
+            <div>
+              <div className="text-xs font-semibold text-slate-900 dark:text-slate-200">Allow Gemini Persona Fallback</div>
+              <div className="text-[10px] text-slate-600 dark:text-slate-400">
+                When off (strict), unconfigured OpenAI/Anthropic models return an explicit API Key Required notice instead of substituting Gemini.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(params.allowPersonaFallback)}
+              onChange={(e) => onUpdateParams({ allowPersonaFallback: e.target.checked })}
+              className="w-4 h-4 accent-cyan-400 shrink-0"
+            />
+          </label>
+
           {/* Google Gemini Card */}
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="text-xs font-bold text-slate-200">Google Gemini Frontier</span>
+                <Cpu className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-200">Google Gemini Frontier</span>
               </div>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-800">
-                Connected • Free Tier
-              </span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded border ${
+                    providerStatuses.gemini?.isConfigured
+                      ? "bg-emerald-500/15 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 dark:border-emerald-800"
+                      : "bg-amber-500/15 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-500/30 dark:border-amber-800"
+                  }`}
+                >
+                  {Object.keys(providerStatuses).length === 0
+                    ? "Checking..."
+                    : providerStatuses.gemini?.isConfigured
+                    ? "Configured"
+                    : "API Key Required"}
+                </span>
+                <button
+                  onClick={() => handleTestConnection("gemini")}
+                  disabled={testingProvider === "gemini"}
+                  className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs text-slate-800 dark:text-slate-200 transition"
+                >
+                  {testingProvider === "gemini" ? <RefreshCw className="w-3 h-3 animate-spin" /> : "Test"}
+                </button>
+              </div>
             </div>
-            <p className="text-[10px] text-slate-400">
-              Primary built-in provider (Gemini 4 Argon, 3.8 Flash, 3.1 Flash Lite). Live Search Grounding included.
+            <p className="text-[10px] text-slate-600 dark:text-slate-400">
+              Primary built-in provider (Gemini 4 Hydrogen, 3.5 Flash-Lite, 3 Flash Preview &amp; 3.1 Pro Preview) with live Google Search Grounding.
             </p>
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={geminiKey}
-                onChange={(e) => setGeminiKey(e.target.value)}
-                placeholder="Custom GEMINI_API_KEY (Optional)"
-                className="flex-1 p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500/60"
-              />
-              <button
-                onClick={() => handleTestConnection("gemini")}
-                disabled={testingProvider === "gemini"}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition"
-              >
-                {testingProvider === "gemini" ? <RefreshCw className="w-3 h-3 animate-spin" /> : "Test"}
-              </button>
-            </div>
             {testResults.gemini && (
-              <p className={`text-[10px] ${testResults.gemini.success ? "text-emerald-400" : "text-amber-400"}`}>
+              <p className={`text-[10px] ${testResults.gemini.success ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
                 {testResults.gemini.message} ({testResults.gemini.latencyMs}ms)
               </p>
             )}
           </div>
 
-          {/* OpenAI GPT Card */}
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
+          {/* OpenAI Astra Route Card */}
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className={`w-2 h-2 rounded-full ${providerStatuses.astra?.isConfigured ? "bg-emerald-400" : "bg-slate-500"}`} />
-                <span className="text-xs font-bold text-slate-200">OpenAI (GPT-6 Astra / GPT-4o)</span>
+                <Sparkles className={`w-3.5 h-3.5 ${providerStatuses.astra?.isConfigured ? "text-emerald-500 dark:text-emerald-400" : "text-cyan-500 dark:text-cyan-400"}`} />
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-200">Astra Reasoning Route</span>
               </div>
-              <span className={`text-[10px] px-2 py-0.5 rounded border ${providerStatuses.astra?.isConfigured ? "bg-emerald-950/60 text-emerald-300 border-emerald-800" : "bg-slate-800 text-slate-400 border-slate-700"}`}>
-                {providerStatuses.astra?.isConfigured ? "Connected" : "Unconfigured"}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={openaiKey}
-                onChange={(e) => setOpenaiKey(e.target.value)}
-                placeholder="Enter OPENAI_API_KEY (sk-...)"
-                className="flex-1 p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500/60"
-              />
-              <button
-                onClick={() => handleTestConnection("astra")}
-                disabled={testingProvider === "astra"}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition"
-              >
-                {testingProvider === "astra" ? <RefreshCw className="w-3 h-3 animate-spin" /> : "Test"}
-              </button>
+              <div className="flex items-center gap-2">
+                <span className={`text-[10px] px-2 py-0.5 rounded border ${providerStatuses.astra?.isConfigured ? "bg-emerald-500/15 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 dark:border-emerald-800" : "bg-amber-500/15 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-500/30 dark:border-amber-800"}`}>
+                  {providerStatuses.astra?.isConfigured ? "Connected" : "API Key Required"}
+                </span>
+                <button
+                  onClick={() => handleTestConnection("astra")}
+                  disabled={testingProvider === "astra"}
+                  className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs text-slate-800 dark:text-slate-200 transition"
+                >
+                  {testingProvider === "astra" ? <RefreshCw className="w-3 h-3 animate-spin" /> : "Test"}
+                </button>
+              </div>
             </div>
             {testResults.astra && (
-              <p className={`text-[10px] ${testResults.astra.success ? "text-emerald-400" : "text-amber-400"}`}>
+              <p className={`text-[10px] ${testResults.astra.success ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
                 {testResults.astra.message}
               </p>
             )}
           </div>
 
-          {/* Anthropic Claude Card */}
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
+          {/* Claude Route Card */}
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className={`w-2 h-2 rounded-full ${providerStatuses.claude?.isConfigured ? "bg-emerald-400" : "bg-slate-500"}`} />
-                <span className="text-xs font-bold text-slate-200">Anthropic Claude (3.7 / 3.5 Sonnet)</span>
+                <Layers className={`w-3.5 h-3.5 ${providerStatuses.claude?.isConfigured ? "text-emerald-500 dark:text-emerald-400" : "text-cyan-500 dark:text-cyan-400"}`} />
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-200">Claude Synthesis Route</span>
               </div>
-              <span className={`text-[10px] px-2 py-0.5 rounded border ${providerStatuses.claude?.isConfigured ? "bg-emerald-950/60 text-emerald-300 border-emerald-800" : "bg-slate-800 text-slate-400 border-slate-700"}`}>
-                {providerStatuses.claude?.isConfigured ? "Connected" : "Unconfigured"}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={anthropicKey}
-                onChange={(e) => setAnthropicKey(e.target.value)}
-                placeholder="Enter ANTHROPIC_API_KEY (sk-ant-...)"
-                className="flex-1 p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500/60"
-              />
-              <button
-                onClick={() => handleTestConnection("claude")}
-                disabled={testingProvider === "claude"}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition"
-              >
-                {testingProvider === "claude" ? <RefreshCw className="w-3 h-3 animate-spin" /> : "Test"}
-              </button>
+              <div className="flex items-center gap-2">
+                <span className={`text-[10px] px-2 py-0.5 rounded border ${providerStatuses.claude?.isConfigured ? "bg-emerald-500/15 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 dark:border-emerald-800" : "bg-amber-500/15 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-500/30 dark:border-amber-800"}`}>
+                  {providerStatuses.claude?.isConfigured ? "Connected" : "API Key Required"}
+                </span>
+                <button
+                  onClick={() => handleTestConnection("claude")}
+                  disabled={testingProvider === "claude"}
+                  className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs text-slate-800 dark:text-slate-200 transition"
+                >
+                  {testingProvider === "claude" ? <RefreshCw className="w-3 h-3 animate-spin" /> : "Test"}
+                </button>
+              </div>
             </div>
             {testResults.claude && (
-              <p className={`text-[10px] ${testResults.claude.success ? "text-emerald-400" : "text-amber-400"}`}>
+              <p className={`text-[10px] ${testResults.claude.success ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
                 {testResults.claude.message}
               </p>
             )}
           </div>
-
-          <button
-            onClick={handleSaveKeys}
-            className="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition shadow-md"
-          >
-            {saveSuccess ? <CheckCircle2 className="w-4 h-4 text-white" /> : <Key className="w-4 h-4" />}
-            <span>{saveSuccess ? "Credentials Saved & Active!" : "Save & Synchronize Provider Keys"}</span>
-          </button>
         </div>
 
         {/* 3. AI Companion Persona */}
-        <div className="space-y-2 pt-3 border-t border-slate-800">
-          <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
+        <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
             AI Companion Persona
           </label>
           <div className="grid grid-cols-1 gap-2">
             {personas.map((p) => (
-              <div
+              <button
                 key={p.id}
+                type="button"
                 onClick={() => onUpdateParams({ activePersona: p.id })}
-                className={`p-2.5 rounded-lg border text-xs cursor-pointer transition ${
+                className={`w-full text-left p-2.5 rounded-lg border text-xs cursor-pointer transition ${
                   params.activePersona === p.id
-                    ? "bg-indigo-950/40 border-indigo-500/60 text-indigo-200"
-                    : "bg-slate-900/40 border-slate-800/80 hover:border-slate-700 text-slate-400"
+                    ? "bg-indigo-500/10 dark:bg-indigo-950/40 border-indigo-500/60 text-indigo-900 dark:text-indigo-200"
+                    : "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 text-slate-600 dark:text-slate-400"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">{p.label}</span>
+                  <span className="font-semibold text-slate-900 dark:text-slate-200">{p.label}</span>
                   {params.activePersona === p.id && (
-                    <Check className="w-3.5 h-3.5 text-indigo-400" />
+                    <Check className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
                   )}
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">{p.desc}</p>
-              </div>
+              </button>
             ))}
           </div>
         </div>
 
         {/* 4. Fine-Tuning Sliders */}
-        <div className="space-y-4 pt-3 border-t border-slate-800">
-          <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
+        <div className="space-y-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
             Hyperparameters
           </label>
 
-          {/* Temperature */}
+          {/* Temperature (0.0 - 2.0) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Temperature</span>
-              <span className="font-mono text-cyan-300">{params.temperature}</span>
+              <label htmlFor="drawer-temp-slider" className="text-slate-600 dark:text-slate-400">
+                Temperature (0.0 – 2.0)
+              </label>
+              <span className="font-mono text-cyan-600 dark:text-cyan-300">{params.temperature}</span>
             </div>
             <input
+              id="drawer-temp-slider"
               type="range"
-              min="0.0"
-              max="1.0"
+              min={HYPERPARAMETER_LIMITS.temperature.min}
+              max={HYPERPARAMETER_LIMITS.temperature.max}
               step="0.05"
               value={params.temperature}
-              onChange={(e) => onUpdateParams({ temperature: parseFloat(e.target.value) })}
-              className="w-full accent-cyan-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+              onChange={(e) => onUpdateParams({ temperature: clampTemperature(e.target.value) })}
+              className="w-full accent-cyan-400 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg cursor-pointer"
             />
           </div>
 
-          {/* Top-P */}
+          {/* Top-P (0.05 - 1.0) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Top-P</span>
-              <span className="font-mono text-cyan-300">{params.topP}</span>
+              <label htmlFor="drawer-topp-slider" className="text-slate-600 dark:text-slate-400">
+                Top-P (0.05 – 1.0)
+              </label>
+              <span className="font-mono text-cyan-600 dark:text-cyan-300">{params.topP}</span>
             </div>
             <input
+              id="drawer-topp-slider"
               type="range"
-              min="0.1"
-              max="1.0"
+              min={HYPERPARAMETER_LIMITS.topP.min}
+              max={HYPERPARAMETER_LIMITS.topP.max}
               step="0.05"
               value={params.topP}
-              onChange={(e) => onUpdateParams({ topP: parseFloat(e.target.value) })}
-              className="w-full accent-cyan-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+              onChange={(e) => onUpdateParams({ topP: clampTopP(e.target.value) })}
+              className="w-full accent-cyan-400 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg cursor-pointer"
+            />
+          </div>
+
+          {/* Max Output Tokens (256 - 32768) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="drawer-maxtokens-slider" className="text-slate-600 dark:text-slate-400">
+                Max Output Tokens
+              </label>
+              <span className="font-mono text-cyan-600 dark:text-cyan-300">
+                {params.maxOutputTokens ?? HYPERPARAMETER_LIMITS.maxOutputTokens.default}
+              </span>
+            </div>
+            <input
+              id="drawer-maxtokens-slider"
+              type="range"
+              min={HYPERPARAMETER_LIMITS.maxOutputTokens.min}
+              max={HYPERPARAMETER_LIMITS.maxOutputTokens.max}
+              step="256"
+              value={params.maxOutputTokens ?? HYPERPARAMETER_LIMITS.maxOutputTokens.default}
+              onChange={(e) => onUpdateParams({ maxOutputTokens: clampMaxOutputTokens(e.target.value) })}
+              className="w-full accent-cyan-400 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg cursor-pointer"
             />
           </div>
         </div>
 
-        {/* 5. Custom System Instructions */}
-        <div className="space-y-2 pt-3 border-t border-slate-800">
-          <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">
-            Custom System Instructions
-          </label>
+        {/* 5. Custom System Instructions + One-Click Presets */}
+        <div className="space-y-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between">
+            <label htmlFor="drawer-system-instruction" className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
+              Custom System Instructions
+            </label>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">One-Click Presets</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SYSTEM_INSTRUCTION_PRESETS.map((preset) => {
+              const isSelected = params.systemInstruction.trim() === preset.instruction.trim();
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onUpdateParams({ systemInstruction: preset.instruction })}
+                  title={preset.shortDesc}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                    isSelected
+                      ? "bg-cyan-500/20 text-cyan-800 dark:text-cyan-200 border-cyan-500/60"
+                      : "bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 hover:text-slate-950 dark:hover:text-white"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
           <textarea
+            id="drawer-system-instruction"
             value={params.systemInstruction}
             onChange={(e) => onUpdateParams({ systemInstruction: e.target.value })}
-            rows={3}
-            className="w-full p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-cyan-500/60 resize-none font-mono"
+            rows={4}
+            className="w-full p-2.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-cyan-500/60 resize-none font-mono"
             placeholder="e.g. Always format mathematical formulas with LaTeX and code in clean TypeScript..."
           />
         </div>
 
         {/* 6. Full Data Backup (JSON Export / Import) */}
-        <div className="pt-3 border-t border-slate-800 space-y-2">
-          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-            Workspace Persistence & Backup
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+            Workspace Persistence &amp; Backup
           </span>
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={onExportBackup}
-              className="p-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 font-semibold flex items-center justify-center gap-1.5 transition"
+              className="p-2.5 rounded-lg bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 font-semibold flex items-center justify-center gap-1.5 transition"
             >
-              <Download className="w-3.5 h-3.5 text-cyan-400" />
+              <Download className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-400" />
               Export JSON Backup
             </button>
-            <label className="p-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
-              <Upload className="w-3.5 h-3.5 text-indigo-400" />
+            <label className="p-2.5 rounded-lg bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200 font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+              <Upload className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
               Import JSON Backup
               <input type="file" accept=".json" onChange={onImportBackup} className="hidden" />
             </label>

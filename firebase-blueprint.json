@@ -17,10 +17,6 @@
         "allowOfficeFeed": { "type": "boolean" },
         "allowSelfUpdates": { "type": "boolean" },
         "communicationStyle": { "type": "string" },
-        "sentimentLabel": { "type": "string" },
-        "sentimentScore": { "type": "number" },
-        "rapportLevel": { "type": "string" },
-        "bondLevel": { "type": "number" },
         "interactionCount": { "type": "number" },
         "brainwaveProfile": { "type": "string", "enum": ["Delta", "Theta", "Alpha", "Beta", "Gamma"] },
         "soundscapeEnabled": { "type": "boolean" },
@@ -60,6 +56,10 @@
           "type": "array",
           "items": { "$ref": "#/definitions/AIPlugin" }
         },
+        "wishlist": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "userProfile", "memories", "plugins", "updatedAt"]
@@ -69,13 +69,26 @@
       "description": "User notes, checklists, memos, and ideas synchronized with Google Keep and Firebase",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "title": { "type": "string", "maxLength": 256 },
         "content": { "type": "string", "maxLength": 10000 },
-        "color": { "type": "string" },
+        "color": { "type": "string", "maxLength": 32 },
         "pinned": { "type": "boolean" },
-        "labels": { "type": "string" },
-        "authorId": { "type": "string" },
+        "labels": { "type": "string", "maxLength": 256 },
+        "checklist": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "maxLength": 64 },
+              "text": { "type": "string", "maxLength": 500 },
+              "done": { "type": "boolean" }
+            },
+            "required": ["id", "text", "done"]
+          }
+        },
+        "authorId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -86,9 +99,9 @@
       "description": "A single chat message exchanged between the user and SARVAGYA AI",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "role": { "type": "string", "enum": ["user", "model"] },
-        "content": { "type": "string" },
+        "content": { "type": "string", "maxLength": 50000 },
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["role", "content", "timestamp"]
@@ -98,14 +111,66 @@
       "description": "User-approved structured personal memory fact with transparency controls",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "category": { "type": "string" },
-        "fact": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "fact": { "type": "string", "maxLength": 4000 },
         "approved": { "type": "boolean" },
-        "sensitivity": { "type": "string" },
-        "dateAdded": { "type": "string" }
+        "sensitivity": { "type": "string", "maxLength": 32 },
+        "dateAdded": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "category", "fact", "approved"]
+    },
+    "ActionTask": {
+      "title": "Autonomous Action Task",
+      "description": "Persisted multi-agent task run synced for signed-in users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "command": { "type": "string", "maxLength": 4000 },
+        "intentSummary": { "type": "string", "maxLength": 2000 },
+        "domain": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "maxLength": 48 },
+        "stepsJson": { "type": "string", "maxLength": 50000 },
+        "finalReport": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "command", "status", "createdAt", "updatedAt"]
+    },
+    "ActionApproval": {
+      "title": "Autonomous Action Approval Record",
+      "description": "Human approval audit decision bound to exact tool arguments",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "actionType": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 256 },
+        "toolName": { "type": "string", "maxLength": 128 },
+        "argsHash": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "EXPIRED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "decidedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "actionType", "title", "toolName", "argsHash", "status", "createdAt"]
+    },
+    "ActionWorkflow": {
+      "title": "Autonomous Workflow Definition",
+      "description": "User-saved multi-step autonomous workflow template",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "enabled": { "type": "boolean" },
+        "stepsJson": { "type": "string", "maxLength": 30000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "enabled", "stepsJson", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -124,6 +189,18 @@
     "/users/{userId}/memories/{memoryId}": {
       "schema": "PersonalMemoryRecord",
       "description": "Granular user-approved personal memories and preferences with transparency tracking"
+    },
+    "/users/{userId}/ac_tasks/{taskId}": {
+      "schema": "ActionTask",
+      "description": "User-owned Autonomous Action Center task execution records"
+    },
+    "/users/{userId}/ac_approvals/{approvalId}": {
+      "schema": "ActionApproval",
+      "description": "User-owned Autonomous Action Center approval decisions"
+    },
+    "/users/{userId}/ac_workflows/{workflowId}": {
+      "schema": "ActionWorkflow",
+      "description": "User-owned Autonomous Action Center workflow definitions"
     }
   }
 }

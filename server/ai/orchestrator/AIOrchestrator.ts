@@ -10,8 +10,15 @@ import { modelRouter, type RoutingDecision, type OrchestrationMode } from "./Mod
 import { responseVerifier } from "./ResponseVerifier.ts";
 import { providerRegistry } from "../providers/ProviderRegistry.ts";
 import { toolRegistry } from "../tools/ToolRegistry.ts";
-import { memoryManager } from "../memory/MemoryManager.ts";
-import { approvalManager } from "../security/ApprovalManager.ts";
+import { getMemoryManagerForUser } from "../memory/MemoryManager.ts";
+import { getApprovalManagerForUser } from "../security/ApprovalManager.ts";
+import type { IncomingAttachment } from "../attachmentHelpers.ts";
+import {
+  FAST_LIVE_FALLBACK_GEMINI_MODEL,
+  PRIMARY_GEMINI_MODEL,
+  SECONDARY_WORKHORSE_GEMINI_MODEL,
+} from "../quotaGuard.ts";
+import { needsLiveWebForPrompt } from "../../services/liveWebGrounding.ts";
 
 export interface SARVAGYAEvent {
   requestId: string;
@@ -29,7 +36,7 @@ export interface SARVAGYAEvent {
     | "verification"
     | "completed"
     | "error";
-  provider?: "astra" | "gemini" | "claude";
+  provider?: "astra" | "gemini" | "claude" | "deepseek";
   model?: string;
   payload: any;
 }
@@ -39,11 +46,21 @@ export class AIOrchestrator {
     message: string,
     options: {
       mode?: OrchestrationMode;
+      uid?: string;
       conversationId?: string;
       requestId?: string;
       enableSearch?: boolean;
+      strictWebOnly?: boolean;
       enableCodeExecution?: boolean;
-      attachments?: Array<{ data: string; mimeType: string }>;
+      temperature?: number;
+      topP?: number;
+      maxOutputTokens?: number;
+      systemInstruction?: string;
+      preferredModel?: string;
+      allowFallback?: boolean;
+      reasoningEffort?: "low" | "medium" | "high" | "xhigh" | "max";
+      speedTier?: "standard" | "fast" | "ultrafast";
+      attachments?: IncomingAttachment[];
       context?: any[];
       onEvent?: (event: SARVAGYAEvent) => void;
     } = {}
@@ -62,7 +79,7 @@ export class AIOrchestrator {
     const emit = (
       type: SARVAGYAEvent["type"],
       payload: any,
-      provider?: "astra" | "gemini" | "claude",
+      provider?: "astra" | "gemini" | "claude" | "deepseek",
       model?: string
     ) => {
       sequence++;
@@ -97,14 +114,37 @@ export class AIOrchestrator {
       message,
       intent,
       complexity,
-      options.mode || "auto"
+      options.mode || "auto",
+      { allowFallback: Boolean(options.allowFallback) }
     );
 
-    const activeProviderName: "astra" | "gemini" | "claude" =
+    if (decision.unavailableReason && !options.allowFallback) {
+      emit("error", { error: decision.unavailableReason, envVarRequired: decision.envVarRequired }, decision.selectedProvider as any, decision.selectedModel);
+      return {
+        result: {
+          provider: decision.selectedProvider,
+          model: decision.selectedModel,
+          text: "",
+          latencyMs: Date.now() - start,
+          executionMode: "UNCONFIGURED_NOTICE",
+          requestedProvider: decision.selectedProvider,
+          fallbackUsed: false,
+          reasoningSummary: decision.unavailableReason,
+        },
+        decision,
+        intent,
+        complexity,
+        events,
+      };
+    }
+
+    const activeProviderName: "astra" | "gemini" | "claude" | "deepseek" =
       decision.selectedProvider === "astra"
         ? "astra"
         : decision.selectedProvider === "claude"
         ? "claude"
+        : decision.selectedProvider === "deepseek"
+        ? "deepseek"
         : "gemini";
 
     emit(
@@ -121,8 +161,10 @@ export class AIOrchestrator {
       decision.selectedModel
     );
 
-    // 4. Memory Retrieval (5-layer Shared Context)
-    const relevantMemories = memoryManager.searchRelevantContext(message, 2);
+    // 4. Memory Retrieval (5-layer Shared Context — scoped strictly to authenticated user)
+    const relevantMemories = options.uid
+      ? await getMemoryManagerForUser(options.uid).searchRelevantContextSemantic(message, 2)
+      : [];
     let memoryContextString = "";
     if (relevantMemories.length > 0) {
       memoryContextString = `\n[SARVAGYA Shared Memory Context]:\n` +
@@ -130,6 +172,7 @@ export class AIOrchestrator {
     }
 
     // 5. Tool Evaluation & Execution (if needed)
+    const toolContext = { uid: options.uid };
     const toolOutputs: any[] = [];
     if (intent.needsTools) {
       emit("planning", { status: "Determining tool requirements", tools: intent.requiredTools }, activeProviderName, decision.selectedModel);
@@ -137,7 +180,7 @@ export class AIOrchestrator {
       // Travel search
       if (intent.requiredTools.includes("travel_search") && intent.entities.origin && intent.entities.destination) {
         emit("tool_started", { tool: "travel_search", args: intent.entities }, activeProviderName, decision.selectedModel);
-        const travelResult = await toolRegistry.get("travel_search")?.execute(intent.entities);
+        const travelResult = await toolRegistry.get("travel_search")?.execute(intent.entities, toolContext);
         toolOutputs.push(travelResult);
         emit("tool_completed", { tool: "travel_search", outputSummary: "Commercial travel & express rail options retrieved" }, activeProviderName, decision.selectedModel);
       }
@@ -153,28 +196,28 @@ export class AIOrchestrator {
         const prepResult = await toolRegistry.get("booking_preparer")?.execute({
           serviceType: "TRAVEL_BOOKING",
           itinerary: intent.entities,
-        });
+        }, toolContext);
         toolOutputs.push(prepResult);
       }
 
       // MCP Game Automation tools execution (StractiAI, BotPlayers, SIMA)
       if (intent.requiredTools.includes("mcp_stractiai_game_bot")) {
         emit("tool_started", { tool: "mcp_stractiai_game_bot" }, activeProviderName, decision.selectedModel);
-        const res = await toolRegistry.get("mcp_stractiai_game_bot")?.execute({ gameTitle: "Cyberpunk Citadel", actionGoal: "farm_resources" });
+        const res = await toolRegistry.get("mcp_stractiai_game_bot")?.execute({ gameTitle: "Cyberpunk Citadel", actionGoal: "farm_resources" }, toolContext);
         toolOutputs.push(res);
         emit("tool_completed", { tool: "mcp_stractiai_game_bot", outputSummary: "StractiAI vision auto-play cycle completed" }, activeProviderName, decision.selectedModel);
       }
 
       if (intent.requiredTools.includes("mcp_botplayers_agent")) {
         emit("tool_started", { tool: "mcp_botplayers_agent" }, activeProviderName, decision.selectedModel);
-        const res = await toolRegistry.get("mcp_botplayers_agent")?.execute({ gameGenre: "rpg", policyType: "PPO" });
+        const res = await toolRegistry.get("mcp_botplayers_agent")?.execute({ gameGenre: "rpg", policyType: "PPO" }, toolContext);
         toolOutputs.push(res);
         emit("tool_completed", { tool: "mcp_botplayers_agent", outputSummary: "BotPlayers PPO policy executed" }, activeProviderName, decision.selectedModel);
       }
 
       if (intent.requiredTools.includes("mcp_sima_game_agent")) {
         emit("tool_started", { tool: "mcp_sima_game_agent" }, activeProviderName, decision.selectedModel);
-        const res = await toolRegistry.get("mcp_sima_game_agent")?.execute({ instruction: message });
+        const res = await toolRegistry.get("mcp_sima_game_agent")?.execute({ instruction: message }, toolContext);
         toolOutputs.push(res);
         emit("tool_completed", { tool: "mcp_sima_game_agent", outputSummary: "Google SIMA 3D spatial actions synthesized" }, activeProviderName, decision.selectedModel);
       }
@@ -187,7 +230,7 @@ export class AIOrchestrator {
           destination: intent.entities.destination || "Agra",
           travelDate: intent.entities.date || new Date().toISOString().split("T")[0],
           adultApprovalConfirmed: false,
-        });
+        }, toolContext);
         toolOutputs.push(res);
         emit("tool_completed", { tool: "mcp_ticket_automation_rpa", outputSummary: "RPA Ticket auto-fill and seat map prepared" }, activeProviderName, decision.selectedModel);
       }
@@ -195,92 +238,266 @@ export class AIOrchestrator {
 
     // 6. Execute Provider (Multi-Model or Single Provider)
     let aiResult: AIResult;
+    const customSysPrefix = options.systemInstruction?.trim()
+      ? `${options.systemInstruction.trim()}\n`
+      : "";
+    const effectiveTemp = typeof options.temperature === "number" ? options.temperature : 0.7;
 
     if (decision.isMultiModel) {
-      // Parallel execution across Google Gemini, OpenAI Astra, and Anthropic Claude
-      emit("planning", { status: "Invoking Multi-Model Council in parallel (Gemini + Astra + Claude)" }, activeProviderName, decision.selectedModel);
-      const [geminiRes, astraRes, claudeRes] = await Promise.allSettled([
-        providerRegistry.get("gemini")!.generate({
-          message,
-          systemInstructions: `You are Google Gemini in SARVAGYA AI Multi-Model Council.${memoryContextString}`,
-          enableSearch: options.enableSearch !== false,
-          attachments: options.attachments,
-          context: options.context,
-        }),
-        providerRegistry.get("astra")!.generate({
-          message,
-          systemInstructions: `You are OpenAI GPT-6 Astra in SARVAGYA AI Multi-Model Council.${memoryContextString}`,
-          context: options.context,
-          reasoningEffort: complexity.recommendedReasoningEffort,
-        }),
-        providerRegistry.get("claude")!.generate({
-          message,
-          systemInstructions: `You are Anthropic Claude 3.7 Sonnet in SARVAGYA AI Multi-Model Council.${memoryContextString}`,
-          context: options.context,
-        }),
+      const [geminiOk, astraOk, claudeOk, deepseekOk] = await Promise.all([
+        providerRegistry.get("gemini")!.isAvailable(),
+        providerRegistry.get("astra")!.isAvailable(),
+        providerRegistry.get("claude")!.isAvailable(),
+        providerRegistry.get("deepseek")?.isAvailable() ?? false,
       ]);
 
-      const gText = geminiRes.status === "fulfilled" ? geminiRes.value.text : "Gemini provider notice.";
-      const aText = astraRes.status === "fulfilled" ? astraRes.value.text : "OpenAI Astra provider notice.";
-      const cText = claudeRes.status === "fulfilled" ? claudeRes.value.text : "Anthropic Claude provider notice.";
+      emit(
+        "planning",
+        { status: "Running All-In-One Parallel Ensemble across active live engines" },
+        activeProviderName,
+        decision.selectedModel
+      );
 
-      const combinedText = `### SARVAGYA Multi-Model Council Consensus
-*Orchestrated by SARVAGYA AI • Cross-Model Verification across Gemini, OpenAI & Claude*
+      const geminiProv = providerRegistry.get("gemini")!;
+      const jobs: Array<Promise<{ label: string; res: AIResult }>> = [];
 
-#### 1. Google Gemini (Live Search & Multimodal Grounding)
-${gText}
+      const smartEnsembleSearch =
+        Boolean(options.strictWebOnly) ||
+        (options.enableSearch !== false && needsLiveWebForPrompt(message, options.enableSearch));
 
----
+      if (geminiOk) {
+        jobs.push(
+          geminiProv
+            .generate({
+              message,
+              model: PRIMARY_GEMINI_MODEL,
+              reasoningEffort: "high",
+              systemInstructions: `${customSysPrefix}Role: Gemini Deep Reasoning & Architecture Analyst. Deliver rigorous first-principles analysis, mathematical/technical accuracy, and structured synthesis.${memoryContextString}`,
+              enableSearch: smartEnsembleSearch,
+              strictWebOnly: Boolean(options.strictWebOnly),
+              temperature: effectiveTemp,
+              attachments: options.attachments,
+              context: options.context,
+            })
+            .then((r) => ({
+              label: `1. Deep Reasoning & Architecture (${r.model} · ${r.latencyMs}ms)`,
+              res: r,
+            }))
+        );
 
-#### 2. OpenAI GPT-6 Astra (Chain-of-Thought & Reasoning)
-${aText}
+        jobs.push(
+          geminiProv
+            .generate({
+              message,
+              model: SECONDARY_WORKHORSE_GEMINI_MODEL,
+              reasoningEffort: "high",
+              systemInstructions: `${customSysPrefix}Role: Multi-Domain STEM & Systems Verification Analyst. Focus on trade-offs, security boundaries, and edge-case validation.${memoryContextString}`,
+              enableSearch: smartEnsembleSearch,
+              strictWebOnly: Boolean(options.strictWebOnly),
+              temperature: effectiveTemp,
+              attachments: options.attachments,
+              context: options.context,
+            })
+            .then((r) => ({
+              label: `2. STEM & Systems Tradeoffs (${r.model} · ${r.latencyMs}ms)`,
+              res: r,
+            }))
+        );
 
----
+        jobs.push(
+          geminiProv
+            .generate({
+              message,
+              model: PRIMARY_GEMINI_MODEL,
+              reasoningEffort: "low",
+              systemInstructions: `${customSysPrefix}Role: Live Web Search & Verification Specialist. Ground every claim in current real-time facts and cite live sources.${memoryContextString}`,
+              enableSearch: options.enableSearch !== false,
+              strictWebOnly: Boolean(options.strictWebOnly),
+              temperature: effectiveTemp,
+              attachments: options.attachments,
+              context: options.context,
+            })
+            .then((r) => ({
+              label: `3. Live Web Grounding & Fact-Check (${r.model} · ${r.latencyMs}ms)`,
+              res: r,
+            }))
+        );
 
-#### 3. Anthropic Claude (Nuanced Synthesis & Safety Review)
-${cText}
-
----
-> 🛡️ **Council Verdict:** Independent multi-agent consensus achieved with transparent provider verification and zero fabricated citations.`;
-
-      // Stream the combined tokens so multi-model responses display progressively
-      const words = combinedText.split(/(\s+)/);
-      for (const w of words) {
-        emit("token", { token: w }, activeProviderName, decision.selectedModel);
-        await new Promise((r) => setTimeout(r, 6));
+        jobs.push(
+          geminiProv
+            .generate({
+              message,
+              model: SECONDARY_WORKHORSE_GEMINI_MODEL,
+              reasoningEffort: "low",
+              systemInstructions: `${customSysPrefix}Role: Rapid Implementation & Execution Checker. Provide concise, actionable steps, clean code/examples, and verify practical takeaways.${memoryContextString}`,
+              enableSearch: smartEnsembleSearch,
+              strictWebOnly: Boolean(options.strictWebOnly),
+              temperature: effectiveTemp,
+              attachments: options.attachments,
+              context: options.context,
+            })
+            .then((r) => ({
+              label: `4. Rapid Implementation (${r.model} · ${r.latencyMs}ms)`,
+              res: r,
+            }))
+        );
       }
+
+      if (astraOk) {
+        jobs.push(
+          providerRegistry
+            .get("astra")!
+            .generate({
+              message,
+              systemInstructions: `${customSysPrefix}You are OpenAI GPT in SARVAGYA All-In-One Ensemble.${memoryContextString}`,
+              temperature: effectiveTemp,
+              context: options.context,
+              reasoningEffort: complexity.recommendedReasoningEffort,
+            })
+            .then((r) => ({ label: `OpenAI (${r.model} · ${r.latencyMs}ms)`, res: r }))
+        );
+      }
+
+      if (claudeOk) {
+        jobs.push(
+          providerRegistry
+            .get("claude")!
+            .generate({
+              message,
+              systemInstructions: `${customSysPrefix}You are Anthropic Claude in SARVAGYA All-In-One Ensemble.${memoryContextString}`,
+              temperature: effectiveTemp,
+              context: options.context,
+            })
+            .then((r) => ({ label: `Anthropic Claude (${r.latencyMs}ms)`, res: r }))
+        );
+      }
+
+      if (deepseekOk && providerRegistry.get("deepseek")) {
+        jobs.push(
+          providerRegistry
+            .get("deepseek")!
+            .generate({
+              message,
+              systemInstructions: `${customSysPrefix}You are DeepSeek AI in SARVAGYA All-In-One Ensemble.${memoryContextString}`,
+              temperature: effectiveTemp,
+              context: options.context,
+            })
+            .then((r) => ({ label: `DeepSeek AI (${r.latencyMs}ms)`, res: r }))
+        );
+      }
+
+      const settled = await Promise.allSettled(jobs);
+      const sections: string[] = [];
+      const allSources: Array<{ title: string; uri: string }> = [];
+      const seenUris = new Set<string>();
+      const allQueries = new Set<string>();
+      const allSuggestions = new Map<string, { label: string; url: string }>();
+      const modelsUsed: string[] = [];
+
+      for (const item of settled) {
+        if (item.status === "fulfilled" && item.value.res.text?.trim()) {
+          sections.push(`#### ${item.value.label}\n${item.value.res.text.trim()}`);
+          if (item.value.res.model && !modelsUsed.includes(item.value.res.model)) {
+            modelsUsed.push(item.value.res.model);
+          }
+          if (item.value.res.sources) {
+            for (const src of item.value.res.sources) {
+              if (src?.uri && !seenUris.has(src.uri)) {
+                seenUris.add(src.uri);
+                allSources.push(src);
+              }
+            }
+          }
+          for (const q of item.value.res.webSearchQueries || []) {
+            allQueries.add(q);
+          }
+          for (const chip of item.value.res.searchSuggestions || []) {
+            if (chip?.url && !allSuggestions.has(chip.url)) {
+              allSuggestions.set(chip.url, chip);
+            }
+          }
+        }
+      }
+
+      const combinedText =
+        sections.length > 0
+          ? `### SARVAGYA All-In-One Parallel Ensemble (${sections.length} Concurrent Engines)\n\n${sections.join("\n\n---\n\n")}`
+          : "All ensemble branches were temporarily busy. Please try again in a moment.";
+
+      emit("token", { token: combinedText }, activeProviderName, decision.selectedModel);
 
       aiResult = {
         provider: "gemini",
-        model: "Council (Gemini + OpenAI + Claude)",
+        model: modelsUsed.length > 0 ? `All-In-One Ensemble (${modelsUsed.join(" + ")})` : "All-In-One Ensemble",
         text: combinedText,
-        sources: geminiRes.status === "fulfilled" ? geminiRes.value.sources : [],
+        sources: allSources,
+        webSearchQueries: Array.from(allQueries),
+        searchSuggestions: Array.from(allSuggestions.values()),
         latencyMs: Date.now() - start,
-        executionMode: "multi_model_council_synthesis",
-        reasoningSummary: "Tri-Engine Gemini + OpenAI + Claude Parallel Consensus",
+        executionMode: "all_in_one_parallel_ensemble",
+        reasoningSummary: `${sections.length} concurrent live engines executed in parallel`,
       };
     } else {
-      // Single Provider Execution
+      // Single Provider Execution with automatic failover to Gemini
       const provider = providerRegistry.get(decision.selectedProvider) || providerRegistry.get("gemini")!;
+      const isAutoGeminiRouting =
+        decision.selectedProvider === "gemini" &&
+        (!options.preferredModel || options.preferredModel === "auto" || Boolean(decision.fallbackUsed));
+      const resolvedModel =
+        decision.selectedProvider === "gemini" && options.preferredModel && options.preferredModel !== "auto"
+          ? options.preferredModel
+          : isAutoGeminiRouting && options.mode === "quick"
+          ? FAST_LIVE_FALLBACK_GEMINI_MODEL
+          : decision.selectedModel;
 
       const providerRequest: AIRequest = {
         message: toolOutputs.length > 0
           ? `${message}\n\n[VERIFIED TOOL TELEMETRY]:\n${JSON.stringify(toolOutputs, null, 2)}`
           : message,
         requestId,
-        systemInstructions: `You are operating as part of the SARVAGYA AI Universal Command System. Provide authoritative, verified, and complete solutions.${memoryContextString}`,
+        model: resolvedModel,
+        temperature: effectiveTemp,
+        ...(typeof options.topP === "number" ? { topP: options.topP } : {}),
+        ...(typeof options.maxOutputTokens === "number" ? { maxOutputTokens: options.maxOutputTokens } : {}),
+        systemInstructions: `${customSysPrefix}You are operating as part of the SARVAGYA AI Universal Command System. Provide authoritative, verified, and complete solutions.${memoryContextString}`,
         context: options.context,
-        enableSearch: options.enableSearch !== false,
+        enableSearch: options.strictWebOnly ? true : options.enableSearch !== false,
+        strictWebOnly: Boolean(options.strictWebOnly),
         enableCodeExecution: options.enableCodeExecution,
         attachments: options.attachments,
-        reasoningEffort: complexity.recommendedReasoningEffort,
+        reasoningEffort: options.reasoningEffort || complexity.recommendedReasoningEffort,
+        speedTier: options.speedTier,
+        allowFallback: Boolean(options.allowFallback) || isAutoGeminiRouting,
       };
 
       aiResult = await provider.generateStream(providerRequest, (chunk) => {
-        if (chunk.token) {
-          emit("token", { token: chunk.token }, activeProviderName, decision.selectedModel);
+        if (chunk.token && !chunk.error) {
+          emit("token", { token: chunk.token }, activeProviderName, chunk.model || resolvedModel);
         }
       });
+
+      if (decision.fallbackUsed) {
+        aiResult.fallbackUsed = true;
+      }
+
+      if (
+        (!aiResult.text?.trim() || aiResult.executionMode === "ERROR" || aiResult.executionMode === "UNCONFIGURED_NOTICE") &&
+        (decision.selectedProvider === "gemini" || options.allowFallback)
+      ) {
+        const geminiProv = providerRegistry.get("gemini")!;
+        aiResult = await geminiProv.generateStream(
+          { ...providerRequest, model: options.preferredModel || PRIMARY_GEMINI_MODEL },
+          (chunk) => {
+            if (chunk.token) {
+              emit("token", { token: chunk.token }, "gemini", chunk.model || PRIMARY_GEMINI_MODEL);
+            }
+          }
+        );
+        if (decision.selectedProvider !== "gemini") {
+          aiResult.fallbackUsed = true;
+          aiResult.requestedProvider = decision.selectedProvider;
+        }
+      }
     }
 
     // 7. Response Verification & Safety Check
@@ -297,7 +514,7 @@ ${cText}
     }
 
     // 8. Audit Logging & Completion
-    approvalManager.logAction({
+    getApprovalManagerForUser(options.uid).logAction({
       initiator: "SARVAGYA_ORCHESTRATOR",
       action: `ORCHESTRATE_${decision.mode.toUpperCase()}`,
       modelUsed: aiResult.model,

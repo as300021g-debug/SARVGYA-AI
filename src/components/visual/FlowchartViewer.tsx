@@ -98,18 +98,18 @@ export const FlowchartViewer: React.FC<FlowchartViewerProps> = ({
   const selectedNode = selectedNodeId ? layoutNodes.find((n) => n.id === selectedNodeId) : null;
 
   return (
-    <div className="w-full border border-slate-800 bg-[#060810] text-slate-200">
+    <div className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#060810] text-slate-800 dark:text-slate-200">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-800 p-3">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 p-3">
         <div className="flex items-center space-x-2">
-          <div className="flex h-6 w-6 items-center justify-center bg-cyan-950/60 border border-cyan-500/40 text-cyan-400">
+          <div className="flex h-6 w-6 items-center justify-center bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-500/40 text-cyan-600 dark:text-cyan-400">
             <GitBranch className="h-3.5 w-3.5" />
           </div>
           <div>
-            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
+            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
               {title}
             </h4>
-            {description && <p className="text-[10px] text-slate-400 font-mono">{description}</p>}
+            {description && <p className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">{description}</p>}
           </div>
         </div>
         <div className="text-[11px] font-mono text-slate-500">
@@ -118,8 +118,8 @@ export const FlowchartViewer: React.FC<FlowchartViewerProps> = ({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-0">
-        {/* SVG Flowchart Canvas */}
-        <div className="md:col-span-3 border-b md:border-b-0 md:border-r border-slate-800 relative overflow-x-auto p-4 bg-[#05070d]">
+        {/* SVG Flowchart Canvas (dark schematic blueprint stage) */}
+        <div className="md:col-span-3 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 relative overflow-x-auto p-4 bg-[#05070d]">
           <svg
             viewBox="0 0 800 440"
             className="w-full min-w-[650px] h-auto select-none"
@@ -187,9 +187,6 @@ export const FlowchartViewer: React.FC<FlowchartViewerProps> = ({
             {/* Nodes */}
             {layoutNodes.map((n) => {
               const isSelected = selectedNodeId === n.id;
-              const isStartEnd = n.category === "start" || n.category === "end";
-              const isModel = n.category === "model";
-              const isDb = n.category === "database";
 
               let borderColor = "#334155";
               let bgColor = "#0f172a";
@@ -266,7 +263,7 @@ export const FlowchartViewer: React.FC<FlowchartViewerProps> = ({
         {/* Node Inspector Panel */}
         <div className="p-4 font-mono text-xs flex flex-col justify-between">
           <div>
-            <div className="text-[11px] font-bold uppercase text-slate-400 mb-2 border-b border-slate-800 pb-1">
+            <div className="text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-2 border-b border-slate-200 dark:border-slate-800 pb-1">
               NODE INSPECTOR
             </div>
 
@@ -274,40 +271,40 @@ export const FlowchartViewer: React.FC<FlowchartViewerProps> = ({
               <div className="space-y-3">
                 <div>
                   <div className="text-[10px] text-slate-500 uppercase">IDENTIFIER</div>
-                  <div className="text-slate-100 font-bold">{selectedNode.title}</div>
-                  <div className="text-[10px] text-cyan-400 font-mono mt-0.5">{selectedNode.id}</div>
+                  <div className="text-slate-900 dark:text-slate-100 font-bold">{selectedNode.title}</div>
+                  <div className="text-[10px] text-cyan-700 dark:text-cyan-400 font-mono mt-0.5">{selectedNode.id}</div>
                 </div>
 
                 <div>
                   <div className="text-[10px] text-slate-500 uppercase">DESCRIPTION</div>
-                  <div className="text-slate-300 text-[11px] mt-0.5">
+                  <div className="text-slate-700 dark:text-slate-300 text-[11px] mt-0.5">
                     {selectedNode.description || "Execution component in orchestrated DAG pipeline."}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
-                  <div className="p-2 border border-slate-800 bg-slate-900/40">
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <div className="p-2 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40">
                     <div className="text-[9px] text-slate-500">CATEGORY</div>
-                    <div className="text-slate-200 capitalize font-bold">
+                    <div className="text-slate-800 dark:text-slate-200 capitalize font-bold">
                       {selectedNode.category || "Process"}
                     </div>
                   </div>
-                  <div className="p-2 border border-slate-800 bg-slate-900/40">
+                  <div className="p-2 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40">
                     <div className="text-[9px] text-slate-500">STATUS</div>
-                    <div className="text-emerald-400 font-bold uppercase">
+                    <div className="text-emerald-700 dark:text-emerald-400 font-bold uppercase">
                       {selectedNode.status || "Ready"}
                     </div>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="p-4 border border-dashed border-slate-800 text-slate-500 text-center text-[11px]">
+              <div className="p-4 border border-dashed border-slate-300 dark:border-slate-800 text-slate-500 text-center text-[11px]">
                 Click on any node in the flowchart to inspect parameters and dependencies.
               </div>
             )}
           </div>
 
-          <div className="pt-3 border-t border-slate-800 text-[10px] text-slate-500">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500">
             Autonomous DAG pipeline rendered via SVG with deterministic graph flow.
           </div>
         </div>

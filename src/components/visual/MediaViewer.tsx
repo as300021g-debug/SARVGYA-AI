@@ -20,6 +20,7 @@ import {
   Sparkles,
   Layers,
 } from "lucide-react";
+import { downloadImageAsPng } from "../../lib/mediaDownload.ts";
 
 // --- 1. Dedicated Image Viewer ---
 export interface ImageViewerProps {
@@ -51,15 +52,15 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
   };
 
   return (
-    <div className="w-full border border-slate-800 bg-[#060810] text-slate-200">
+    <div className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#060810] text-slate-800 dark:text-slate-200">
       {/* Top Bar */}
-      <div className="flex items-center justify-between border-b border-slate-800 p-3">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 p-3">
         <div className="flex items-center space-x-2">
-          <div className="flex h-6 w-6 items-center justify-center bg-purple-950/60 border border-purple-500/40 text-purple-400">
+          <div className="flex h-6 w-6 items-center justify-center bg-purple-50 dark:bg-purple-950/60 border border-purple-500/40 text-purple-600 dark:text-purple-400">
             <Image className="h-3.5 w-3.5" />
           </div>
           <div>
-            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
+            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
               {title || "Visual Synthesis Asset"}
             </h4>
             <div className="text-[10px] font-mono text-slate-500">
@@ -72,25 +73,25 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
           {prompt && (
             <button
               onClick={handleCopyPrompt}
-              className="flex items-center space-x-1 border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] font-mono text-slate-400 hover:text-white"
+              className="flex items-center space-x-1 border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 px-2.5 py-1 text-[11px] font-mono text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
-              {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
               <span>{copied ? "Copied" : "Prompt"}</span>
             </button>
           )}
-          <a
-            href={src}
-            download="sarvagya-visual.png"
-            className="flex items-center space-x-1 border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] font-mono text-slate-400 hover:text-white"
+          <button
+            type="button"
+            onClick={() => downloadImageAsPng(src, "sarvagya-visual")}
+            className="flex items-center space-x-1 border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 px-2.5 py-1 text-[11px] font-mono text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
           >
             <Download className="h-3 w-3" />
-            <span>Save</span>
-          </a>
+            <span>Save PNG</span>
+          </button>
         </div>
       </div>
 
       {/* Image Preview */}
-      <div className="relative flex items-center justify-center p-4 bg-black/40 min-h-[300px]">
+      <div className="relative flex items-center justify-center p-4 bg-slate-950/95 min-h-[300px]">
         <img
           src={src}
           alt={alt}
@@ -100,9 +101,9 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
 
       {/* Prompt Footer */}
       {prompt && (
-        <div className="border-t border-slate-800 p-3 font-mono text-xs bg-slate-950/40">
+        <div className="border-t border-slate-200 dark:border-slate-800 p-3 font-mono text-xs bg-slate-50 dark:bg-slate-950/40">
           <span className="text-slate-500 uppercase text-[10px] mr-2">PROMPT:</span>
-          <span className="text-slate-300">{prompt}</span>
+          <span className="text-slate-700 dark:text-slate-300">{prompt}</span>
         </div>
       )}
     </div>
@@ -146,11 +147,11 @@ export const ImageGallery: React.FC<ImageGalleryProps> = ({
   if (!items || items.length === 0) return null;
 
   return (
-    <div className="w-full border border-slate-800 bg-[#060810] text-slate-200">
-      <div className="flex flex-wrap items-center justify-between border-b border-slate-800 p-3 gap-2">
+    <div className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#060810] text-slate-800 dark:text-slate-200">
+      <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 p-3 gap-2">
         <div className="flex items-center space-x-2">
-          <Layers className="h-4 w-4 text-purple-400" />
-          <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
+          <Layers className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+          <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
             {title} ({items.length})
           </h4>
         </div>
@@ -164,8 +165,8 @@ export const ImageGallery: React.FC<ImageGalleryProps> = ({
                 onClick={() => setActiveCategory(cat)}
                 className={`px-2 py-0.5 border uppercase text-[10px] ${
                   activeCategory === cat
-                    ? "border-purple-500 bg-purple-950/40 text-purple-300 font-bold"
-                    : "border-slate-800 bg-slate-900 text-slate-500 hover:text-slate-300"
+                    ? "border-purple-500 bg-purple-500/15 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 font-bold"
+                    : "border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-500 hover:text-slate-900 dark:hover:text-slate-300"
                 }`}
               >
                 {cat}
@@ -177,7 +178,7 @@ export const ImageGallery: React.FC<ImageGalleryProps> = ({
 
       {/* Main Preview */}
       {selectedItem && (
-        <div className="border-b border-slate-800 p-4 bg-black/60 flex flex-col items-center">
+        <div className="border-b border-slate-200 dark:border-slate-800 p-4 bg-slate-950 flex flex-col items-center">
           <img
             src={selectedItem.src}
             alt={selectedItem.title}
@@ -203,7 +204,7 @@ export const ImageGallery: React.FC<ImageGalleryProps> = ({
             className={`relative aspect-square border overflow-hidden transition-all ${
               selectedItem?.id === item.id
                 ? "border-purple-500 ring-2 ring-purple-500/30"
-                : "border-slate-800 hover:border-slate-600 opacity-70 hover:opacity-100"
+                : "border-slate-300 dark:border-slate-800 hover:border-slate-500 opacity-75 hover:opacity-100"
             }`}
           >
             <img src={item.src} alt={item.title} className="w-full h-full object-cover" />
@@ -245,14 +246,14 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   };
 
   return (
-    <div className="w-full border border-slate-800 bg-[#060810] text-slate-200">
-      <div className="flex items-center justify-between border-b border-slate-800 p-3">
+    <div className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#060810] text-slate-800 dark:text-slate-200">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 p-3">
         <div className="flex items-center space-x-2">
-          <div className="flex h-6 w-6 items-center justify-center bg-cyan-950/60 border border-cyan-500/40 text-cyan-400">
+          <div className="flex h-6 w-6 items-center justify-center bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-500/40 text-cyan-600 dark:text-cyan-400">
             <Video className="h-3.5 w-3.5" />
           </div>
           <div>
-            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
+            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
               {title}
             </h4>
             <div className="text-[10px] font-mono text-slate-500">
@@ -274,7 +275,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
             onPause={() => setIsPlaying(false)}
           />
         ) : (
-          <div className="w-full aspect-video flex flex-col items-center justify-center p-8 bg-slate-950/60">
+          <div className="w-full aspect-video flex flex-col items-center justify-center p-8 bg-slate-950/80">
             {poster ? (
               <img src={poster} alt="Poster" className="max-h-[300px] object-contain mb-3" />
             ) : (
@@ -286,13 +287,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       </div>
 
       {/* Control Bar */}
-      <div className="flex items-center justify-between border-t border-slate-800 p-3 font-mono text-xs">
+      <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 p-3 font-mono text-xs">
         <button
+          type="button"
           onClick={togglePlay}
-          className="flex items-center space-x-1.5 border border-slate-800 bg-slate-900 px-3 py-1.5 text-slate-300 hover:text-white"
+          disabled={!src}
+          className="flex items-center space-x-1.5 border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 px-3 py-1.5 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          <span>{isPlaying ? "PAUSE" : "PLAY"}</span>
+          <span>{!src ? "NO VIDEO LOADED" : isPlaying ? "PAUSE" : "PLAY"}</span>
         </button>
 
         <span className="text-[11px] text-slate-500">{duration}</span>
@@ -317,22 +320,27 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  useEffect(() => {
+    setIsPlaying(false);
+  }, [src]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
+
   const togglePlay = () => {
-    if (audioRef.current && src) {
-      if (isPlaying) {
-        audioRef.current.pause();
-        setIsPlaying(false);
-      } else {
-        audioRef.current.play();
-        setIsPlaying(true);
-      }
+    if (!audioRef.current || !src) return;
+    if (isPlaying) {
+      audioRef.current.pause();
+      setIsPlaying(false);
     } else {
-      // Toggle waveform simulation
-      setIsPlaying(!isPlaying);
+      audioRef.current.play().catch(() => setIsPlaying(false));
+      setIsPlaying(true);
     }
   };
 
@@ -388,14 +396,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   }, [isPlaying]);
 
   return (
-    <div className="w-full border border-slate-800 bg-[#060810] text-slate-200">
-      <div className="flex items-center justify-between border-b border-slate-800 p-3">
+    <div className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#060810] text-slate-800 dark:text-slate-200">
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 p-3">
         <div className="flex items-center space-x-2">
-          <div className="flex h-6 w-6 items-center justify-center bg-indigo-950/60 border border-indigo-500/40 text-indigo-400">
+          <div className="flex h-6 w-6 items-center justify-center bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-500/40 text-indigo-600 dark:text-indigo-400">
             <Music className="h-3.5 w-3.5" />
           </div>
           <div>
-            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-100">
+            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
               {title}
             </h4>
             <div className="text-[10px] font-mono text-slate-500">
@@ -404,32 +412,39 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           </div>
         </div>
 
-        {src && <audio ref={audioRef} src={src} onEnded={() => setIsPlaying(false)} />}
+        {src && <audio ref={audioRef} src={src} muted={isMuted} onEnded={() => setIsPlaying(false)} />}
 
         <button
+          type="button"
           onClick={() => setIsMuted(!isMuted)}
-          className="border border-slate-800 bg-slate-900 p-1.5 text-slate-400 hover:text-white"
+          disabled={!src}
+          className="border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-40"
+          aria-label={isMuted ? "Unmute audio" : "Mute audio"}
         >
           {isMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
         </button>
       </div>
 
-      {/* Waveform Canvas */}
-      <div className="p-4 bg-black/60 border-b border-slate-800 flex items-center justify-center">
+      {/* Waveform Canvas (dark oscilloscope bay) */}
+      <div className="p-4 bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-center">
         <canvas ref={canvasRef} width={500} height={90} className="w-full max-w-xl h-[80px]" />
       </div>
 
       {/* Control Bar */}
-      <div className="flex items-center justify-between p-3 font-mono text-xs">
+      <div className="flex items-center justify-between p-3 font-mono text-xs gap-2">
         <button
+          type="button"
           onClick={togglePlay}
-          className="flex items-center space-x-1.5 border border-indigo-500/50 bg-indigo-950/30 px-3 py-1.5 text-indigo-300 hover:text-white"
+          disabled={!src}
+          className="flex items-center space-x-1.5 border border-indigo-500/50 bg-indigo-500/10 dark:bg-indigo-950/30 px-3 py-1.5 text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          <span>{isPlaying ? "PAUSE AUDIO" : "SYNTHESIZE / PLAY"}</span>
+          <span>{!src ? "COMPOSE TRACK TO PLAY" : isPlaying ? "PAUSE AUDIO" : "PLAY AUDIO"}</span>
         </button>
 
-        <span className="text-[11px] text-slate-500">PROCEEDING REAL AUDIO SYNTHESIS</span>
+        <span className="text-[11px] text-slate-500">
+          {src ? "REAL AUDIO TRACK READY" : "AWAITING GENERATED AUDIO"}
+        </span>
       </div>
     </div>
   );

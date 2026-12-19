@@ -37,6 +37,7 @@ import {
   Share2,
   Briefcase,
 } from "lucide-react";
+import { SimpleMarkdownBlock } from "./SimpleMarkdownBlock";
 
 interface ExecutionResult {
   success: boolean;
@@ -75,7 +76,7 @@ export const UniversalHub: React.FC = () => {
   const [targetLanguage, setTargetLanguage] = useState<string>("TypeScript");
   const [documentContent, setDocumentContent] = useState<string>(
     `[DOCUMENT: AI STUDIO DISTRIBUTED ARCHITECTURE WHITEPAPER]
-Abstract: SARVAGYA AI utilizes a multi-model distributed gateway with dynamic model cascading across Gemini 3.8 Flash, Gemini 4 Argon, and Gemini 3.1 Flash-Lite.
+Abstract: SARVAGYA AI utilizes a multi-model distributed gateway with dynamic model cascading across Gemini 4 Hydrogen, Gemini 3.5 Flash-Lite, and Gemini 3.1 Pro.
 Section 1. Grounding Latency: Real-time Google Search grounding operates with an average index resolution time of 420ms, extracting web citations and canonical URIs directly into candidate metadata.
 Section 2. Fault Tolerance: Rate-limiting codes (429 RESOURCE_EXHAUSTED) trigger an automatic non-blocking failover cascade to ensure zero-downtime availability.
 Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automotive clusters and Matter-over-Thread mesh nodes are normalized using JSON-LD schemas.`
@@ -100,8 +101,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       name: "Google Gemini & Assistant",
       company: "Google DeepMind",
       badge: "Flagship Multimodal",
-      icon: <Sparkles className="w-5 h-5 text-cyan-400" />,
-      color: "border-cyan-500/40 bg-cyan-950/20",
+      icon: <Sparkles className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />,
+      color: "border-cyan-400 dark:border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/20",
       desc: "Live multimodal voice/vision streaming, native Google Workspace integration (Drive, Docs, Gmail, Sheets), and live Google Search grounding for real-time web verification.",
       specs: [
         { label: "Grounding", val: "Google Search (Live Web Citations)" },
@@ -119,8 +120,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       name: "OpenAI ChatGPT & Astra",
       company: "OpenAI",
       badge: "Conversational & Code",
-      icon: <Bot className="w-5 h-5 text-emerald-400" />,
-      color: "border-emerald-500/40 bg-emerald-950/20",
+      icon: <Bot className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+      color: "border-emerald-400 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/20",
       desc: "Real-time conversational flow, pragmatic code execution blocks, step-by-step logic, and multi-turn problem-solving.",
       specs: [
         { label: "Core Focus", val: "Executable Code Blocks & Step-by-Step Logic" },
@@ -135,11 +136,11 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
     },
     {
       id: "claude",
-      name: "Anthropic Claude 3.5",
+      name: "Anthropic Claude Sonnet / 3.7",
       company: "Anthropic",
       badge: "Constitutional Safety",
-      icon: <BrainCircuit className="w-5 h-5 text-purple-400" />,
-      color: "border-purple-500/40 bg-purple-950/20",
+      icon: <BrainCircuit className="w-5 h-5 text-purple-600 dark:text-purple-400" />,
+      color: "border-purple-400 dark:border-purple-500/40 bg-purple-50 dark:bg-purple-950/20",
       desc: "Deep constitutional reasoning, epistemic humility, structured long-form writing, and meticulous code refactoring with zero hallucination bias.",
       specs: [
         { label: "Reasoning", val: "Constitutional Safeguards & Balance" },
@@ -157,8 +158,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       name: "Apple Intelligence & Siri",
       company: "Apple",
       badge: "On-Device & Intent",
-      icon: <Smartphone className="w-5 h-5 text-slate-300" />,
-      color: "border-slate-500/40 bg-slate-900/30",
+      icon: <Smartphone className="w-5 h-5 text-slate-700 dark:text-slate-300" />,
+      color: "border-slate-400 dark:border-slate-500/40 bg-slate-100 dark:bg-slate-900/30",
       desc: "Privacy-focused contextual intent parsing, App Intent schemas, natural language shortcut formulation, and on-device semantic indexes.",
       specs: [
         { label: "Privacy Model", val: "Private Cloud Compute & On-Device Neural Engine" },
@@ -176,8 +177,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       name: "Amazon Alexa & IoT Hub",
       company: "Amazon",
       badge: "Smart Home Automation",
-      icon: <Home className="w-5 h-5 text-amber-400" />,
-      color: "border-amber-500/40 bg-amber-950/20",
+      icon: <Home className="w-5 h-5 text-amber-600 dark:text-amber-400" />,
+      color: "border-amber-400 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/20",
       desc: "Smart home device automation, Matter/Zigbee/Thread mesh network coordination, multi-device routine triggers, and ambient voice computing.",
       specs: [
         { label: "Protocols", val: "Matter, Zigbee, Thread, Z-Wave" },
@@ -195,8 +196,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       name: "Samsung Galaxy AI Suite",
       company: "Samsung Electronics",
       badge: "Mobile Productivity",
-      icon: <Radio className="w-5 h-5 text-sky-400" />,
-      color: "border-sky-500/40 bg-sky-950/20",
+      icon: <Radio className="w-5 h-5 text-sky-600 dark:text-sky-400" />,
+      color: "border-sky-400 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-950/20",
       desc: "Live Call Translation, Generative Edit & Note Assist summaries, Browsing Assist digests, and Circle to Search spatial-visual queries.",
       specs: [
         { label: "Translation", val: "On-Device Two-Way Voice Call Translation" },
@@ -204,7 +205,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
         { label: "Vision", val: "Circle to Search & Generative Object Editing" },
       ],
       presets: [
-        "Simulate a live two-way Korean-to-English business call translation transcript with cultural nuance preservation",
+        "Demonstrate a live two-way Korean-to-English business call translation transcript with cultural nuance preservation",
         "Transform an unstructured 2,000-word product specification transcript into bulleted Note Assist executive briefing notes",
         "Explain the on-device NPU segmentation pipeline used for real-time generative image background synthesis",
       ],
@@ -220,8 +221,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       title: "Narrow AI (Weak AI)",
       badge: "Current Commercial Reality",
       status: "Production Standard",
-      icon: <Cpu className="w-5 h-5 text-cyan-400" />,
-      color: "border-cyan-500/40 bg-cyan-950/20",
+      icon: <Cpu className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />,
+      color: "border-cyan-400 dark:border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/20",
       desc: "Systems designed and trained for a specific task or a narrow set of tasks (e.g., image recognition, language translation, recommendation algorithms). Nearly all modern commercial AI operates within this boundary.",
       specs: [
         { label: "Scope", val: "Single Domain / Task-Specific" },
@@ -239,8 +240,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       title: "General AI (AGI / Strong AI)",
       badge: "Hypothetical Frontier",
       status: "Active R&D Milestone",
-      icon: <BrainCircuit className="w-5 h-5 text-indigo-400" />,
-      color: "border-indigo-500/40 bg-indigo-950/20",
+      icon: <BrainCircuit className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
+      color: "border-indigo-400 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/20",
       desc: "Hypothetical AI systems that possess the generalized cognitive ability to understand, learn, and apply knowledge across any intellectual domain at a human level, formulating novel hypotheses autonomously.",
       specs: [
         { label: "Scope", val: "Universal Cross-Domain Cognition" },
@@ -258,8 +259,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       title: "Superintelligence (ASI)",
       badge: "Theoretical Horizon",
       status: "Singularity Horizon",
-      icon: <Sparkles className="w-5 h-5 text-purple-400" />,
-      color: "border-purple-500/40 bg-purple-950/20",
+      icon: <Sparkles className="w-5 h-5 text-purple-600 dark:text-purple-400" />,
+      color: "border-purple-400 dark:border-purple-500/40 bg-purple-50 dark:bg-purple-950/20",
       desc: "Theoretical AI that vastly surpasses human intelligence, creativity, scientific synthesis, and general problem-solving across all intellectual and creative fields simultaneously.",
       specs: [
         { label: "Scope", val: "Trans-Human Cognitive Supremacy" },
@@ -368,109 +369,108 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       id: "gemini",
       name: "Google DeepMind (Gemini Series)",
       developer: "Google DeepMind",
-      badge: "Gemini 4 Argon • 3.8 Flash • Nano Banana",
+      badge: "Gemini 4 Hydrogen • 3.5 Flash • 3.1 Pro",
       category: "Proprietary & Frontier Labs",
-      color: "border-cyan-500/50 bg-gradient-to-br from-cyan-950/30 to-blue-950/20",
-      accent: "text-cyan-400",
-      icon: <Globe className="w-5 h-5 text-cyan-400" />,
-      desc: "Google DeepMind's flagship intelligence family spans general-purpose frontier systems (Gemini 4 Argon with 1M output context & complex reasoning, Gemini 3.8 Flash for high-speed agentic execution), specialized lightweight models (Gemini 3.8 Live for ultra-low latency voice-to-voice, Gemini 3.5 Flash-Lite for high-volume automation), and Nano Banana 2.1 / Nano Banana 2 Lite for native multimodal image generation.",
+      color: "border-cyan-400 dark:border-cyan-500/50 bg-gradient-to-br from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/20",
+      accent: "text-cyan-600 dark:text-cyan-400",
+      icon: <Globe className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />,
+      desc: "SARVAGYA's primary live execution engine runs server-side on Google Gemini with native Google Search grounding, multimodal vision/audio, and Imagen / Veo / Lyria synthesis.",
       flagships: [
-        "Gemini 4 Argon: Complex reasoning, agentic coding, 1,000,000 token output limits & enterprise execution",
-        "Gemini 3.8 Flash: High-speed everyday tasks, code debugging, and fast multi-step agent workflows",
-        "Gemini 3.8 Live: Ultra-low latency real-time audio-to-audio and voice-first interaction",
-        "Gemini 3.5 Pro: Massive multi-million token context windows and advanced scientific STEM reasoning",
-        "Gemini 3.5 Flash-Lite: High-volume, cost-sensitive automation, classification & latency-critical tasks",
-        "Nano Banana 2.1 / 2 Lite: Multimodal image-to-image and text-to-image generation built on Gemini",
-        "Gemini Spark: Always-on autonomous cloud agent integration across Google Workspace"
+        "Gemini 4 Hydrogen & 3.1 Pro: Deep multi-step reasoning, STEM analysis & structured JSON",
+        "Gemini 3.5 Flash & 3 Flash Preview: Live Google Search grounded intelligence",
+        "Gemini Live Audio: Real-time duplex voice interaction",
+        "Gemini Flash-Lite: Sub-second responsive chat and classification",
+        "Gemini Imaging & Media: Text-to-image, Veo motion, and Lyria audio orchestration",
+        "Google Workspace Bridge: OAuth-authenticated Docs, Sheets, Gmail, and Calendar tools"
       ],
       strengths: [
-        "1M+ Output Context Window with synchronized multimodal tokens",
-        "Live Google Search & Google Maps real-time Grounding",
-        "Native audio, video, vision, and code fusion in a single transformer",
-        "Deep Google Workspace (Docs, Sheets, Gmail, Drive) integration",
+        "Large multimodal context window with vision, audio, and code",
+        "Live Google Search & Google Maps real-time grounding",
+        "Native server-side tool execution via @google/genai",
+        "Deep Google Workspace integration via user OAuth",
       ],
       presets: [
-        "Explain how Gemini 4 Argon natively tokenizes video frames, audio waveforms, and code in a single synchronized transformer layer",
-        "Compare Gemini 3.8 Flash vs Gemini 3.5 Flash-Lite for high-throughput enterprise API classification pipelines",
-        "Evaluate Nano Banana 2.1 text-to-image latent diffusion mechanics built directly onto the Gemini architecture",
+        "Explain how Gemini multimodal transformers tokenize video frames, audio, and code together",
+        "Compare low-latency Flash-Lite routing vs deep reasoning passes for enterprise workflows",
+        "Design a grounded research pipeline combining Google Search with structured JSON extraction",
       ],
     },
     {
       id: "openai_gpt",
-      name: "OpenAI (GPT Series)",
+      name: "OpenAI (GPT-4o & o-Series)",
       developer: "OpenAI",
-      badge: "GPT-6 Astra & GPT-5.6 Sol",
+      badge: "GPT-4o • o3 / o4-mini",
       category: "Proprietary & Frontier Labs",
-      color: "border-emerald-500/50 bg-gradient-to-br from-emerald-950/30 to-slate-950/20",
-      accent: "text-emerald-400",
-      icon: <Bot className="w-5 h-5 text-emerald-400" />,
-      desc: "Pioneered the modern generative boom with ChatGPT. Flagship frontier models include GPT-6 and GPT-6 Astra for advanced general reasoning and multi-step workflows, alongside GPT-5.6 Sol and GPT-5.5 optimized for fast agentic tool use.",
+      color: "border-emerald-400 dark:border-emerald-500/50 bg-gradient-to-br from-emerald-50 to-slate-50 dark:from-emerald-950/30 dark:to-slate-950/20",
+      accent: "text-emerald-600 dark:text-emerald-400",
+      icon: <Bot className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+      desc: "OpenAI's GPT-4o multimodal flagship and o-series reasoning models. Executes via direct OpenAI API when OPENAI_API_KEY is configured server-side, or routes transparently via Gemini persona synthesis.",
       flagships: [
-        "GPT-6 / GPT-6 Astra: Flagship advanced reasoning & general assistant",
-        "GPT-5.6 Sol / GPT-5.5: Optimized for high-speed agentic tasks & tools"
+        "GPT-4o: Multimodal vision, coding, and structured function calling",
+        "o3 / o4-mini: Test-time reasoning models for mathematics and multi-step engineering"
       ],
       strengths: [
-        "Test-time compute scaling & complex chain-of-thought logic",
-        "Extensive tool-calling JSON schema ecosystem",
-        "Advanced Python real-time host execution verification",
-        "Broad enterprise adoption & developer toolchains",
+        "Test-time reasoning scaling on complex algorithms and math",
+        "Strict JSON schema tool calling",
+        "Mature developer and enterprise ecosystem",
+        "Transparent status reporting in Security & Integrations",
       ],
       presets: [
-        "Analyze the architectural difference between GPT-6 test-time compute scaling and standard autoregressive token generation",
-        "Formulate an autonomous agent DAG with GPT-5.6 Sol executing multi-step tool calls for enterprise logistics",
-        "Explain the mathematical mechanics of OpenAI's reasoning tokens during complex multi-step debugging",
+        "Analyze the architectural difference between test-time reasoning models and single-pass decoding",
+        "Formulate an autonomous agent DAG executing structured JSON tool calls for logistics",
+        "Explain how verifiable chain-of-thought reduces bugs in multi-file refactoring",
       ],
     },
     {
       id: "claude",
-      name: "Anthropic (Claude Series)",
+      name: "Anthropic (Claude 3.7 / 3.5 Series)",
       developer: "Anthropic",
-      badge: "Claude Opus 5.5 & Sonnet 5.5",
+      badge: "Claude 3.7 Sonnet • 3.5 Haiku",
       category: "Proprietary & Frontier Labs",
-      color: "border-amber-500/50 bg-gradient-to-br from-amber-950/30 to-slate-950/20",
-      accent: "text-amber-400",
-      icon: <ShieldCheck className="w-5 h-5 text-amber-400" />,
-      desc: "Anthropic's flagship Claude models lead the industry in complex software engineering, nuanced writing, and safety. Claude Opus 5.5 handles massive architectural codebases, Claude Sonnet 5.5 offers high performance at low cost, and Claude Fable 5.1 maximizes factual accuracy.",
+      color: "border-amber-400 dark:border-amber-500/50 bg-gradient-to-br from-amber-50 to-slate-50 dark:from-amber-950/30 dark:to-slate-950/20",
+      accent: "text-amber-600 dark:text-amber-400",
+      icon: <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400" />,
+      desc: "Anthropic's Claude family focused on software engineering, extended thinking, and Constitutional AI alignment. Calls Anthropic API when ANTHROPIC_API_KEY is present, otherwise routes via Gemini persona bridge.",
       flagships: [
-        "Claude Opus 5.5: Industry leader for complex coding & software engineering",
-        "Claude Sonnet 5.5: High-performance, cost-efficient variant",
-        "Claude Fable 5.1: Optimized for factual accuracy & long-form writing"
+        "Claude 3.7 Sonnet: Hybrid reasoning and complex software engineering",
+        "Claude 3.5 Haiku: High-throughput, low-latency instruction execution",
+        "Extended Thinking Mode: Visible step-by-step deliberation for code audits"
       ],
       strengths: [
-        "Top-tier coding, multi-file refactoring & architecture audits",
-        "Publication-grade prose with nuanced tone modulation",
-        "Constitutional AI & provable alignment safeguards",
-        "Computer Use API for autonomous desktop GUI operation",
+        "Strong multi-file refactoring & architecture reviews",
+        "Nuanced long-form technical writing",
+        "Constitutional AI safety and alignment practices",
+        "Tool-use & MCP ecosystem interoperability",
       ],
       presets: [
-        "Formulate an architecture audit of a 50,000-line distributed state machine using Claude Opus 5.5",
-        "Analyze how Claude Fable 5.1 enforces factual citations and eliminates hallucination bias in long-form writing",
-        "Explain the mathematical formulation of Constitutional AI and RLAIF compared to standard RLHF",
+        "Formulate an architecture audit of a distributed state machine covering race conditions",
+        "Analyze how citation grounding reduces unsupported claims in long-form writing",
+        "Explain Constitutional AI compared to standard human preference fine-tuning",
       ],
     },
     {
       id: "grok",
-      name: "xAI (Grok Series)",
+      name: "xAI (Grok 3 Series)",
       developer: "xAI",
-      badge: "Grok 4.7 & Grok 4.6",
+      badge: "Grok 3 • Real-Time Persona",
       category: "Proprietary & Frontier Labs",
-      color: "border-sky-500/50 bg-gradient-to-br from-sky-950/30 to-slate-950/20",
-      accent: "text-sky-400",
-      icon: <Radio className="w-5 h-5 text-sky-400" />,
-      desc: "Deeply integrated with real-time global telemetry and live X feeds. Grok 4.7 and Grok 4.6 focus on instantaneous truth-seeking, live web intelligence, zero-latency tool-use, and direct computational Python execution with flexible guardrails.",
+      color: "border-sky-400 dark:border-sky-500/50 bg-gradient-to-br from-sky-50 to-slate-50 dark:from-sky-950/30 dark:to-slate-950/20",
+      accent: "text-sky-600 dark:text-sky-400",
+      icon: <Radio className="w-5 h-5 text-sky-600 dark:text-sky-400" />,
+      desc: "xAI's Grok 3 models designed for real-time news synthesis and STEM reasoning. Inside SARVAGYA, Grok comparisons run through the orchestration bridge with grounded search fallback.",
       flagships: [
-        "Grok 4.7: Real-time web & social telemetry stream integration",
-        "Grok 4.6: Direct computational Python execution & mathematical tool-use"
+        "Grok 3: High-compute STEM reasoning and real-time event synthesis",
+        "Grok 3 Mini: Fast analytical and coding assistant"
       ],
       strengths: [
-        "Sub-minute real-time global news ingestion",
-        "Direct computational Python execution within reasoning loop",
-        "Epistemically rigorous, flexible guardrails",
-        "Deep multimodal vision and document breakdown",
+        "Direct STEM problem breakdown",
+        "Real-time event synthesis when paired with web search",
+        "Concise engineering and debugging responses",
+        "Multimodal document interpretation",
       ],
       presets: [
-        "Examine how real-time social telemetry streams are indexed into Grok 4.7 attention heads for live event synthesis",
-        "Demonstrate how Grok 4.6 verifies quantum physics equations using native Python runtime execution",
+        "Examine how real-time event streams are indexed and verified against primary sources",
+        "Demonstrate verifying physics equations using Python runtime execution",
       ],
     },
 
@@ -479,28 +479,28 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
     // -------------------------------------------------------------------------
     {
       id: "deepseek",
-      name: "DeepSeek (V4 Pro & R1)",
+      name: "DeepSeek (V3 & R1)",
       developer: "DeepSeek AI",
-      badge: "DeepSeek V4 Pro",
+      badge: "DeepSeek-R1 • V3",
       category: "Open-Weight & Global Powerhouses",
-      color: "border-blue-500/50 bg-gradient-to-br from-blue-950/30 to-indigo-950/20",
-      accent: "text-blue-400",
-      icon: <BrainCircuit className="w-5 h-5 text-blue-400" />,
-      desc: "Gained massive global acclaim for DeepSeek V4 Pro and R1 reasoning architectures, combining Multi-Head Latent Attention (MLA) and fine-grained expert routing to achieve frontier proprietary performance at a fraction of compute cost.",
+      color: "border-blue-400 dark:border-blue-500/50 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/20",
+      accent: "text-blue-600 dark:text-blue-400",
+      icon: <BrainCircuit className="w-5 h-5 text-blue-600 dark:text-blue-400" />,
+      desc: "Open-weight Mixture-of-Experts and RL-trained reasoning models combining Multi-Head Latent Attention (MLA) with strong coding and math efficiency.",
       flagships: [
-        "DeepSeek V4 Pro: High-efficiency reasoning offering frontier benchmark performance",
-        "DeepSeek-R1: Pure reinforcement learning without supervised fine-tuning"
+        "DeepSeek-R1: Reinforcement-learned chain-of-thought reasoning",
+        "DeepSeek-V3: Large sparse MoE model with MLA KV-cache compression"
       ],
       strengths: [
-        "Multi-Head Latent Attention (MLA) 70%+ KV-cache compression",
-        "DeepSeekMoE fine-grained expert routing efficiency",
-        "Pure RL reasoning discovery without human labeling",
-        "Unrivaled open-weight compute and cost economics",
+        "Multi-Head Latent Attention (MLA) KV-cache compression",
+        "DeepSeekMoE fine-grained expert routing",
+        "RL-discovered reasoning verification steps",
+        "Open-weight deployment efficiency",
       ],
       presets: [
-        "Detail the mathematical architecture of Multi-Head Latent Attention (MLA) and how it compresses KV cache by over 70%",
-        "Analyze DeepSeek V4 Pro fine-grained expert routing compared to classic Top-2 MoE gating",
-        "Evaluate the competitive economics of running DeepSeek V4 Pro on private enterprise GPU clusters",
+        "Detail the architecture of Multi-Head Latent Attention (MLA) and how it compresses KV cache",
+        "Analyze fine-grained MoE expert routing compared to classic Top-2 MoE gating",
+        "Evaluate trade-offs of hosting open-weight reasoning models on private GPU clusters",
       ],
     },
     {
@@ -509,123 +509,123 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       developer: "Meta AI",
       badge: "Llama 4 Scout & Maverick",
       category: "Open-Weight & Global Powerhouses",
-      color: "border-indigo-500/50 bg-gradient-to-br from-indigo-950/30 to-slate-950/20",
-      accent: "text-indigo-400",
-      icon: <Boxes className="w-5 h-5 text-indigo-400" />,
-      desc: "Meta's Llama models form the core backbone of the global open-source community. Llama 4 Scout and Llama 4 Maverick provide developers worldwide with high-capability foundational weights for local deployment, fine-tuning, and large context processing.",
+      color: "border-indigo-400 dark:border-indigo-500/50 bg-gradient-to-br from-indigo-50 to-slate-50 dark:from-indigo-950/30 dark:to-slate-950/20",
+      accent: "text-indigo-600 dark:text-indigo-400",
+      icon: <Boxes className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
+      desc: "Meta's open-weight Llama 4 Scout and Maverick models widely used across vLLM, Ollama, and enterprise private clouds.",
       flagships: [
-        "Llama 4 Scout: Core foundational open weights built for local deployment & fine-tuning",
-        "Llama 4 Maverick: Optimized for large context windows & advanced agentic tooling"
+        "Llama 4 Scout: Efficient MoE weights suited for single-node local deployment",
+        "Llama 4 Maverick: Large multimodal MoE optimized for instruction and tool use"
       ],
       strengths: [
-        "Foundation for thousands of fine-tuned derivatives and domain adapters",
-        "Permissive weights for private enterprise cloud and on-premise security",
-        "First-class optimization across vLLM, Ollama, and llama.cpp runtimes",
-        "Extensive tool-use and safety alignment datasets",
+        "Broad ecosystem support across vLLM, Ollama, and llama.cpp",
+        "Long-context repository and document processing",
+        "Enterprise on-premise fine-tuning compatibility",
+        "Structured tool-use alignment",
       ],
       presets: [
-        "Architect a private on-premise deployment of Llama 4 Scout using vLLM with PagedAttention and FP8 quantization",
-        "Analyze how Llama 4 Maverick handles multi-turn agent tool calling with structured JSON constraints",
+        "Architect a private on-premise deployment using vLLM with PagedAttention and FP8 quantization",
+        "Analyze how open-weight models handle multi-turn agent tool calling with JSON schemas",
       ],
     },
     {
       id: "qwen",
-      name: "Alibaba (Qwen Series)",
-      developer: "Alibaba Cloud Intelligence",
-      badge: "Qwen3.8 Max",
+      name: "Alibaba (Qwen 2.5 / QwQ Series)",
+      developer: "Alibaba Cloud",
+      badge: "Qwen 2.5 Max • QwQ-32B",
       category: "Open-Weight & Global Powerhouses",
-      color: "border-orange-500/50 bg-gradient-to-br from-orange-950/30 to-amber-950/20",
-      accent: "text-orange-400",
-      icon: <Layers className="w-5 h-5 text-orange-400" />,
-      desc: "Alibaba's flagship intelligence family. Qwen3.8 Max frequently tops international coding, reasoning, and STEM academic benchmarks worldwide, offering massive context windows and native vision-language processing.",
+      color: "border-orange-400 dark:border-orange-500/50 bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/20",
+      accent: "text-orange-600 dark:text-orange-400",
+      icon: <Layers className="w-5 h-5 text-orange-600 dark:text-orange-400" />,
+      desc: "Alibaba's multilingual and STEM-focused open-weight model family spanning coding, vision-language (Qwen-VL), and QwQ reasoning models.",
       flagships: [
-        "Qwen3.8 Max: Flagship powerhouse for multilingual coding & academic STEM",
-        "Qwen 2.5 Coder: Specialized state-of-the-art coding and algorithmic synthesis"
+        "Qwen 2.5 Max / 72B: Multilingual reasoning and STEM capability",
+        "Qwen 2.5 Coder & QwQ-32B: Specialized algorithmic coding and reasoning"
       ],
       strengths: [
-        "State-of-the-art multilingual and cross-cultural understanding",
-        "Superior mathematics and algorithmic code benchmark execution",
-        "Scalable parameter tiers from 0.5B to 72B+ with RoPE scaling",
-        "Native vision-language models (Qwen-VL) with high-res OCR",
+        "Strong multilingual and cross-script comprehension",
+        "Competitive open-weight coding and math execution",
+        "Scalable parameter sizes from 0.5B to 72B+",
+        "Vision-language document & chart OCR",
       ],
       presets: [
-        "Compare Qwen3.8 Max against frontier proprietary models on HumanEval and SWE-bench coding benchmarks",
-        "Evaluate how Qwen's YaRN RoPE scaling maintains needle-in-a-haystack retrieval over 128k context windows",
+        "Compare Qwen 2.5 Coder and proprietary coding models on refactoring tasks",
+        "Evaluate how YaRN RoPE scaling preserves retrieval over long context windows",
       ],
     },
     {
       id: "zhipu",
-      name: "Zhipu AI (GLM Series / Z.ai)",
-      developer: "Zhipu AI (Z.ai)",
-      badge: "GLM-5.3 & GLM-5",
+      name: "Zhipu AI (GLM-4 Series)",
+      developer: "Zhipu AI",
+      badge: "GLM-4 • GLM-Zero",
       category: "Open-Weight & Global Powerhouses",
-      color: "border-purple-500/50 bg-gradient-to-br from-purple-950/30 to-pink-950/20",
-      accent: "text-purple-400",
-      icon: <BrainCircuit className="w-5 h-5 text-purple-400" />,
-      desc: "A leading international open-weight pioneer. GLM-5.3 and GLM-5 deliver advanced open-weight bilingual reasoning, tool-use loops, and industrial-scale autonomous agents across both enterprise and research workflows.",
+      color: "border-purple-400 dark:border-purple-500/50 bg-gradient-to-br from-purple-50 to-pink-50 dark:from-purple-950/30 dark:to-pink-950/20",
+      accent: "text-purple-600 dark:text-purple-400",
+      icon: <BrainCircuit className="w-5 h-5 text-purple-600 dark:text-purple-400" />,
+      desc: "Bilingual foundation and agent models featuring structured function calling, web browsing integration, and code interpretation loops.",
       flagships: [
-        "GLM-5.3: Advanced open-weight foundation model with bilingual mastery",
-        "GLM-5: Deep autonomous agent tool integration and Python execution"
+        "GLM-4: Open-weight bilingual foundation and tool-calling model",
+        "GLM-Zero: Deliberative reasoning model for math and code"
       ],
       strengths: [
-        "General Language Model (GLM) bidirectional + autoregressive pretraining",
-        "Unified agent loops integrating web browsing, code execution, and data analysis",
-        "Exceptional Chinese-English cross-lingual reasoning",
-        "High-efficiency inference across distributed heterogeneous clusters",
+        "Bilingual reasoning and document comprehension",
+        "Unified tool-use loops for browsing and code execution",
+        "Structured schema compliance",
+        "Quantization-friendly inference footprints",
       ],
       presets: [
-        "Detail how GLM-5.3's architecture balances autoregressive generation with bidirectional encoder attention",
-        "Evaluate GLM-5's unified agent loop for multi-step data analysis with embedded Python execution engines",
+        "Detail how GLM-4 structures multi-step tool-use loops with Python execution",
+        "Evaluate bilingual enterprise search workflows using hybrid embeddings",
       ],
     },
     {
       id: "kimi",
       name: "Moonshot AI (Kimi Series)",
       developer: "Moonshot AI",
-      badge: "Kimi K3.1 Pro",
+      badge: "Kimi Long-Context",
       category: "Open-Weight & Global Powerhouses",
-      color: "border-teal-500/50 bg-gradient-to-br from-teal-950/30 to-emerald-950/20",
-      accent: "text-teal-400",
-      icon: <Search className="w-5 h-5 text-teal-400" />,
-      desc: "Pioneers of ultra-long context windows. Kimi K3.1 Pro specializes in massive lossless multi-million token context windows, instant document corpus retrieval, deep code navigation, and complex mathematical problem solving.",
+      color: "border-teal-400 dark:border-teal-500/50 bg-gradient-to-br from-teal-50 to-emerald-50 dark:from-teal-950/30 dark:to-emerald-950/20",
+      accent: "text-teal-600 dark:text-teal-400",
+      icon: <Search className="w-5 h-5 text-teal-600 dark:text-teal-400" />,
+      desc: "Long-context transformer architectures focused on multi-document retrieval, repository navigation, and RL math reasoning.",
       flagships: [
-        "Kimi K3.1 Pro: Long context reasoning, document synthesis & code navigation",
-        "Kimi 2M+ Engine: Lossless KV cache compression for extreme documents"
+        "Kimi Long-Context: Large document synthesis and codebase QA",
+        "Kimi k1.5: Multimodal reinforcement learning reasoning"
       ],
       strengths: [
-        "Extreme 2M+ token lossless context processing",
-        "Zero-degradation long-document needle retrieval",
-        "Deep software repository traversal and multi-file debugging",
-        "Advanced mathematical and quantitative problem solving",
+        "Long-context document and repository synthesis",
+        "Multi-file needle-in-a-haystack retrieval",
+        "Step-by-step mathematical derivations",
+        "Cross-document citation tracking",
       ],
       presets: [
-        "Analyze Moonshot Kimi's loss-less KV cache compression for processing 2 million consecutive tokens without degradation",
-        "Evaluate Kimi K3.1 Pro's code navigation across an entire multi-repo monorepo",
+        "Analyze KV cache compression strategies for multi-million token context windows",
+        "Evaluate repository-wide dependency tracing across a monorepo",
       ],
     },
     {
       id: "mistral",
-      name: "Mistral AI (Large 3 & MoE)",
+      name: "Mistral AI (Large 2 & Codestral)",
       developer: "Mistral AI",
-      badge: "Mistral Large 3",
+      badge: "Mistral Large 2 • Codestral",
       category: "Open-Weight & Global Powerhouses",
-      color: "border-rose-500/50 bg-gradient-to-br from-rose-950/30 to-orange-950/20",
-      accent: "text-rose-400",
-      icon: <Cpu className="w-5 h-5 text-rose-400" />,
-      desc: "European AI champion delivering Mistral Large 3 and sparse mixture-of-experts (SMoE) architectures that provide sovereign compliance, minimal VRAM footprints, and elite code synthesis.",
+      color: "border-rose-400 dark:border-rose-500/50 bg-gradient-to-br from-rose-50 to-orange-50 dark:from-rose-950/30 dark:to-orange-950/20",
+      accent: "text-rose-600 dark:text-rose-400",
+      icon: <Cpu className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
+      desc: "European frontier lab delivering Mistral Large 2, sparse Mixture-of-Experts models, and Codestral for low-latency IDE code completion.",
       flagships: [
-        "Mistral Large 3: European sovereign efficiency and flagship reasoning",
-        "Codestral 2: Ultra-fast fill-in-the-middle code completion engine"
+        "Mistral Large 2: 123B dense multilingual and coding flagship",
+        "Codestral: Low-latency fill-in-the-middle code generation"
       ],
       strengths: [
-        "Sparse Mixture of Experts (SMoE) high parameter efficiency",
-        "Exceptional fill-in-the-middle code synthesis with Codestral",
-        "Adherence to European sovereign AI and GDPR compliance",
-        "Ultra-low latency reasoning with minimal memory footprint",
+        "Compact Mixture-of-Experts parameter efficiency",
+        "Fill-in-the-middle (FIM) code completion",
+        "Strong multilingual European language support",
+        "Self-hostable weights for regulated deployments",
       ],
       presets: [
-        "Analyze the routing mechanics of Mistral Large 3 and how sparse experts minimize per-token compute",
-        "Evaluate Codestral 2 fill-in-the-middle (FIM) capabilities for real-time IDE code completion",
+        "Analyze sparse Mixture-of-Experts routing and memory bandwidth trade-offs",
+        "Evaluate fill-in-the-middle (FIM) tokenization for real-time IDE completion",
       ],
     },
 
@@ -638,9 +638,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       developer: "Microsoft",
       badge: "Enterprise Productivity Bridge",
       category: "Specialized Platforms",
-      color: "border-teal-500/50 bg-gradient-to-br from-teal-950/30 to-slate-950/20",
-      accent: "text-teal-400",
-      icon: <Briefcase className="w-5 h-5 text-teal-400" />,
+      color: "border-teal-400 dark:border-teal-500/50 bg-gradient-to-br from-teal-50 to-slate-50 dark:from-teal-950/30 dark:to-slate-950/20",
+      accent: "text-teal-600 dark:text-teal-400",
+      icon: <Briefcase className="w-5 h-5 text-teal-600 dark:text-teal-400" />,
       desc: "Bridges frontier generative intelligence directly into enterprise tools (Microsoft 365, Word, Excel, Teams, Outlook, and GitHub Copilot) through native Microsoft Graph contextual semantic indexing.",
       flagships: [
         "Microsoft 365 Copilot: Contextual enterprise intelligence across Office suite",
@@ -663,9 +663,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       developer: "Perplexity AI",
       badge: "Real-Time Web Search Synthesis",
       category: "Specialized Platforms",
-      color: "border-cyan-500/50 bg-gradient-to-br from-cyan-950/30 to-teal-950/20",
-      accent: "text-cyan-400",
-      icon: <Search className="w-5 h-5 text-cyan-400" />,
+      color: "border-cyan-400 dark:border-cyan-500/50 bg-gradient-to-br from-cyan-50 to-teal-50 dark:from-cyan-950/30 dark:to-teal-950/20",
+      accent: "text-cyan-600 dark:text-cyan-400",
+      icon: <Search className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />,
       desc: "A dominant AI-powered search engine combining real-time multi-source web discovery with conversational synthesis, academic citations, and multi-step query decomposition for instant fact-checked answers.",
       flagships: [
         "Perplexity Pro Search: Multi-step query decomposition & consensus indexing",
@@ -688,9 +688,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       developer: "Google DeepMind, OpenAI, Midjourney, ElevenLabs",
       badge: "Generative Art & Spatial Video",
       category: "Specialized Platforms",
-      color: "border-rose-500/50 bg-gradient-to-br from-rose-950/30 to-purple-950/20",
-      accent: "text-rose-400",
-      icon: <Film className="w-5 h-5 text-rose-400" />,
+      color: "border-rose-400 dark:border-rose-500/50 bg-gradient-to-br from-rose-50 to-purple-50 dark:from-rose-950/30 dark:to-purple-950/20",
+      accent: "text-rose-600 dark:text-rose-400",
+      icon: <Film className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
       desc: "Category-defining models engineered for specific high-fidelity modalities: Video generation (Google Veo, OpenAI Sora), Image synthesis (Midjourney), Neural voice (ElevenLabs), and Automotive spatial navigation (LiDAR, ADAS).",
       flagships: [
         "Google Veo & OpenAI Sora: Cinematic high-definition video diffusion",
@@ -771,7 +771,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       icon: <Globe className="w-4 h-4 text-cyan-400" />,
       subFeatures: ["live_search", "citation_audit", "breaking_intel"],
       presets: [
-        "Retrieve live real-time web facts: What are the newest developments, model architectures, or updates announced for Google Gemini 3.8 Flash and DeepMind AI?",
+        "Retrieve live real-time web facts: What are the newest developments, model architectures, or updates announced for Google Gemini and DeepMind AI?",
         "Check current market indices (NASDAQ, S&P 500, Gold, Bitcoin) with verified sources and key macroeconomic catalysts from today's live web",
       ],
     },
@@ -898,7 +898,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyPayload),
+        body: JSON.stringify({ ...bodyPayload, enableSearch: true }),
       });
 
       const data = await res.json();
@@ -935,23 +935,23 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
         return (
           <h3
             key={idx}
-            className="text-sm font-bold text-cyan-300 mt-3 mb-1 uppercase tracking-wider flex items-center gap-1.5"
+            className="text-sm font-bold text-cyan-700 dark:text-cyan-300 mt-3 mb-1 uppercase tracking-wider flex items-center gap-1.5"
           >
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+            <Sparkles className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
             {trimmed.slice(4)}
           </h3>
         );
       }
       if (trimmed.startsWith("## ")) {
         return (
-          <h2 key={idx} className="text-base font-bold text-white mt-3 mb-1">
+          <h2 key={idx} className="text-base font-bold text-slate-900 dark:text-white mt-3 mb-1">
             {trimmed.slice(3)}
           </h2>
         );
       }
       if (trimmed.startsWith("# ")) {
         return (
-          <h1 key={idx} className="text-lg font-black text-cyan-200 mt-4 mb-2">
+          <h1 key={idx} className="text-lg font-black text-cyan-800 dark:text-cyan-200 mt-4 mb-2">
             {trimmed.slice(2)}
           </h1>
         );
@@ -960,7 +960,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
         return (
           <blockquote
             key={idx}
-            className="p-3 my-2 rounded-lg bg-cyan-950/40 border-l-2 border-cyan-400 text-xs text-cyan-200 font-mono"
+            className="p-3 my-2 rounded-lg bg-cyan-50 dark:bg-cyan-950/40 border-l-2 border-cyan-500 dark:border-cyan-400 text-xs text-cyan-900 dark:text-cyan-200 font-mono"
           >
             {trimmed.slice(2)}
           </blockquote>
@@ -968,21 +968,21 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       }
       if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
         return (
-          <div key={idx} className="flex items-start gap-2 pl-2 text-slate-200 my-1 text-xs sm:text-sm">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 mt-2 shrink-0" />
+          <div key={idx} className="flex items-start gap-2 pl-2 text-slate-800 dark:text-slate-200 my-1 text-xs sm:text-sm">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400 mt-2 shrink-0" />
             <span>{trimmed.slice(2)}</span>
           </div>
         );
       }
       if (trimmed.startsWith("```")) {
         return (
-          <div key={idx} className="my-2 p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-cyan-300">
+          <div key={idx} className="my-2 p-2.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-cyan-800 dark:text-cyan-300">
             {trimmed}
           </div>
         );
       }
       return (
-        <p key={idx} className="text-slate-200 leading-relaxed my-1 text-xs sm:text-sm">
+        <p key={idx} className="text-slate-800 dark:text-slate-200 leading-relaxed my-1 text-xs sm:text-sm">
           {trimmed}
         </p>
       );
@@ -990,34 +990,34 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-950 text-slate-100 max-w-6xl mx-auto space-y-6">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 max-w-6xl mx-auto space-y-6">
       {/* Header Banner */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="p-5 rounded-2xl bg-gradient-to-r from-white via-indigo-50/70 to-white dark:from-slate-900 dark:via-indigo-950/40 dark:to-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
+          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+            <span className="p-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-400 border border-cyan-200 dark:border-cyan-500/30">
               <Globe className="w-4 h-4" />
             </span>
-            <h1 className="text-xl sm:text-2xl font-black bg-gradient-to-r from-white via-cyan-200 to-indigo-300 bg-clip-text text-transparent">
+            <h1 className="text-xl sm:text-2xl font-black bg-gradient-to-r from-slate-900 via-cyan-700 to-indigo-700 dark:from-white dark:via-cyan-200 dark:to-indigo-300 bg-clip-text text-transparent">
               SARVAGYA Universal AI Ecosystem
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center gap-1 shadow-sm shrink-0">
+            <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 flex items-center gap-1 shadow-sm shrink-0">
               🇮🇳 Made in India • Aryan Sharma
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Conceived and created in India by <strong className="text-white font-semibold">Aryan Sharma</strong>. 100% real live server-side multi-model intelligence connecting premier Proprietary Frontier Labs and Open-Weight Powerhouses with zero mock data.
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+            Conceived and created in India by <strong className="text-slate-900 dark:text-white font-semibold">Aryan Sharma</strong>. 100% real live server-side multi-model intelligence connecting premier Proprietary Frontier Labs and Open-Weight Powerhouses with zero mock data.
           </p>
         </div>
 
         {/* Global Hub Navigation Pills */}
-        <div className="flex flex-wrap items-center p-1 bg-slate-900/90 rounded-xl border border-slate-800 shrink-0 gap-1">
+        <div className="flex flex-wrap items-center p-1 bg-slate-100 dark:bg-slate-900/90 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0 gap-1">
           <button
             onClick={() => setActiveTab("assistants")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === "assistants"
-                ? "bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 text-slate-950 shadow-md shadow-cyan-500/20"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 text-white dark:text-slate-950 shadow-md shadow-cyan-500/20"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             <Bot className="w-3.5 h-3.5" />
@@ -1027,8 +1027,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
             onClick={() => setActiveTab("categories")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === "categories"
-                ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-md shadow-cyan-500/20"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white dark:text-slate-950 shadow-md shadow-cyan-500/20"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             <BrainCircuit className="w-3.5 h-3.5" />
@@ -1039,7 +1039,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === "architectures"
                 ? "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-md shadow-indigo-500/20"
-                : "text-slate-400 hover:text-slate-200"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             <Boxes className="w-3.5 h-3.5" />
@@ -1049,8 +1049,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
             onClick={() => setActiveTab("ecosystems")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === "ecosystems"
-                ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 shadow-md shadow-emerald-500/20"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white dark:text-slate-950 shadow-md shadow-emerald-500/20"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -1060,8 +1060,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
             onClick={() => setActiveTab("capabilities")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === "capabilities"
-                ? "bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 shadow-md shadow-amber-500/20"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-gradient-to-r from-amber-500 to-orange-600 text-white dark:text-slate-950 shadow-md shadow-amber-500/20"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             <Database className="w-3.5 h-3.5" />
@@ -1072,7 +1072,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === "edge_subsystems"
                 ? "bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md shadow-rose-500/20"
-                : "text-slate-400 hover:text-slate-200"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
             <Radio className="w-3.5 h-3.5" />
@@ -1095,58 +1095,54 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                   onClick={() => setSelectedAssistant(asst.id)}
                   className={`text-left p-4 rounded-xl border transition-all flex flex-col justify-between relative overflow-hidden ${
                     active
-                      ? `${asst.color} shadow-lg ring-1 ring-cyan-500/50`
-                      : "bg-slate-900/40 border-slate-800 hover:bg-slate-900/70 hover:border-slate-700"
+                      ? `${asst.color} shadow-md dark:shadow-lg ring-1 ring-cyan-500/50`
+                      : "bg-white dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/70 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <span className="p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+                      <span className="p-2 rounded-lg bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
                         {asst.icon}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800/90 text-cyan-300 border border-slate-700">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-cyan-700 dark:text-cyan-300 border border-slate-200 dark:border-slate-700">
                           {asst.badge}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-400">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                           {asst.company}
                         </span>
                       </div>
                     </div>
-                    <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1.5">
                       {asst.name}
                     </h3>
-                    <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
                       {asst.desc}
                     </p>
                   </div>
 
-                  <div className="space-y-1.5 pt-3 border-t border-slate-800/80 text-[11px]">
+                  <div className="space-y-1.5 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-[11px]">
                     {asst.specs.map((sp, idx) => (
-                      <div key={idx} className="flex justify-between items-center text-slate-400">
+                      <div key={idx} className="flex justify-between items-center text-slate-500 dark:text-slate-400">
                         <span>{sp.label}:</span>
-                        <span className="font-semibold text-slate-200">{sp.val}</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{sp.val}</span>
                       </div>
                     ))}
                   </div>
-
-                  {active && (
-                    <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                  )}
                 </button>
               );
             })}
           </div>
 
           {/* Active Assistant Presets Bar */}
-          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-none">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <span className="text-xs font-bold text-cyan-700 dark:text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
                 Featured Assistant Prompts ({assistantsList.find((a) => a.id === selectedAssistant)?.name})
               </span>
-              <span className="text-[11px] text-slate-400">
-                Click any preset to load & execute directly via live server endpoint
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Click any preset to load &amp; execute directly via live server endpoint
               </span>
             </div>
 
@@ -1160,7 +1156,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                       setQuery(preset);
                       handleExecute(preset);
                     }}
-                    className="text-left px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-cyan-950/60 text-slate-200 hover:text-cyan-300 border border-slate-700/80 text-xs transition-colors"
+                    className="text-left px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/90 hover:bg-cyan-50 dark:hover:bg-cyan-950/60 text-slate-700 dark:text-slate-200 hover:text-cyan-800 dark:hover:text-cyan-300 border border-slate-200 dark:border-slate-700/80 text-xs transition-colors"
                   >
                     "{preset}"
                   </button>
@@ -1184,32 +1180,32 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`text-left p-4 rounded-xl border transition-all flex flex-col justify-between relative overflow-hidden ${
                     active
-                      ? `${cat.color} shadow-lg ring-1 ring-cyan-500/50`
-                      : "bg-slate-900/40 border-slate-800 hover:bg-slate-900/70 hover:border-slate-700"
+                      ? `${cat.color} shadow-md dark:shadow-lg ring-1 ring-cyan-500/50`
+                      : "bg-white dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/70 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <span className="p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+                      <span className="p-2 rounded-lg bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
                         {cat.icon}
                       </span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800/90 text-cyan-300 border border-slate-700">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-cyan-700 dark:text-cyan-300 border border-slate-200 dark:border-slate-700">
                         {cat.badge}
                       </span>
                     </div>
-                    <h3 className="text-sm sm:text-base font-bold text-white mb-1.5">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1.5">
                       {cat.title}
                     </h3>
-                    <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
                       {cat.desc}
                     </p>
                   </div>
 
-                  <div className="space-y-1.5 pt-3 border-t border-slate-800/80 text-[11px]">
+                  <div className="space-y-1.5 pt-3 border-t border-slate-200 dark:border-slate-800/80 text-[11px]">
                     {cat.specs.map((sp, i) => (
-                      <div key={i} className="flex items-center justify-between text-slate-400">
+                      <div key={i} className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span>{sp.label}:</span>
-                        <span className="font-mono text-slate-200 font-semibold">{sp.val}</span>
+                        <span className="font-mono text-slate-800 dark:text-slate-200 font-semibold">{sp.val}</span>
                       </div>
                     ))}
                   </div>
@@ -1220,7 +1216,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
 
           {/* Operational Presets for Category */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-slate-400">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               Operational Theoretical Prompts (
               {majorCategories.find((c) => c.id === selectedCategory)?.title}):
             </span>
@@ -1234,9 +1230,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                       setQuery(preset);
                       handleExecute(preset);
                     }}
-                    className="text-left text-xs p-3 rounded-lg bg-slate-900/50 hover:bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-cyan-300 transition-colors flex items-start gap-2"
+                    className="text-left text-xs p-3 rounded-lg bg-white dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors flex items-start gap-2"
                   >
-                    <span className="text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
+                    <span className="text-cyan-600 dark:text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
                     <span className="leading-snug">{preset}</span>
                   </button>
                 ))}
@@ -1259,34 +1255,34 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                   onClick={() => setSelectedArchitecture(arch.id)}
                   className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between ${
                     active
-                      ? "bg-slate-900/90 border-cyan-500/60 shadow-lg shadow-cyan-500/10 ring-1 ring-cyan-500/40"
-                      : "bg-slate-900/40 border-slate-800 hover:bg-slate-900/70 hover:border-slate-700"
+                      ? "bg-cyan-50 dark:bg-slate-900/90 border-cyan-500/60 shadow-md dark:shadow-lg shadow-cyan-500/10 ring-1 ring-cyan-500/40"
+                      : "bg-white dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/70 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <span className="p-1.5 rounded-lg bg-slate-800 border border-slate-700">
+                      <span className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                         {arch.icon}
                       </span>
                       {active && (
-                        <span className="text-[10px] uppercase font-bold text-cyan-400 tracking-wider">
+                        <span className="text-[10px] uppercase font-bold text-cyan-700 dark:text-cyan-400 tracking-wider">
                           Selected
                         </span>
                       )}
                     </div>
-                    <div className="text-xs sm:text-sm font-bold text-white mb-1">
+                    <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mb-1">
                       {arch.title}
                     </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed mb-3">
                       {arch.desc}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-1 pt-2 border-t border-slate-800/60">
+                  <div className="flex flex-wrap gap-1 pt-2 border-t border-slate-200 dark:border-slate-800/60">
                     {arch.traits.map((t, i) => (
                       <span
                         key={i}
-                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800/80 text-cyan-300 border border-slate-700/60"
+                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/80 text-cyan-700 dark:text-cyan-300 border border-slate-200 dark:border-slate-700/60"
                       >
                         {t}
                       </span>
@@ -1299,7 +1295,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
 
           {/* Architectural Analysis Presets */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-slate-400">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               Architectural Deep-Dive Presets (
               {architectureTypes.find((a) => a.id === selectedArchitecture)?.title}):
             </span>
@@ -1313,9 +1309,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                       setQuery(preset);
                       handleExecute(preset);
                     }}
-                    className="text-left text-xs p-3 rounded-lg bg-slate-900/50 hover:bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-cyan-300 transition-colors flex items-start gap-2"
+                    className="text-left text-xs p-3 rounded-lg bg-white dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors flex items-start gap-2"
                   >
-                    <span className="text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
+                    <span className="text-cyan-600 dark:text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
                     <span className="leading-snug">{preset}</span>
                   </button>
                 ))}
@@ -1330,34 +1326,34 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       {activeTab === "ecosystems" && (
         <div className="space-y-5">
           {/* Specialized Industry Lanes Snapshot */}
-          <div className="p-4 rounded-xl bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-slate-900/90 border border-slate-800 space-y-3 shadow-lg shadow-black/20">
+          <div className="p-4 rounded-xl bg-white dark:bg-gradient-to-r dark:from-slate-900/90 dark:via-slate-900/70 dark:to-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-lg dark:shadow-black/20">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-cyan-400" />
+              <span className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-400 flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
                 4 Specialized Strategic AI Lanes
               </span>
-              <span className="text-[11px] text-slate-400">Global AI Landscape Overview</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">Global AI Landscape Overview</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="p-3 rounded-lg bg-slate-800/50 border border-slate-700/60">
-                <span className="text-[10px] font-bold uppercase text-emerald-400">1. Frontier Reasoning & Agents</span>
-                <p className="text-xs text-white font-semibold mt-0.5">OpenAI GPT & Claude</p>
-                <p className="text-[11px] text-slate-400 mt-1 leading-snug">Multi-step reasoning, test-time compute, software architecture, and deep agentic workflows.</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+                <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">1. Frontier Reasoning &amp; Agents</span>
+                <p className="text-xs text-slate-900 dark:text-white font-semibold mt-0.5">OpenAI GPT &amp; Claude</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-snug">Multi-step reasoning, test-time compute, software architecture, and deep agentic workflows.</p>
               </div>
-              <div className="p-3 rounded-lg bg-slate-800/50 border border-slate-700/60">
-                <span className="text-[10px] font-bold uppercase text-cyan-400">2. Native Multimodality</span>
-                <p className="text-xs text-white font-semibold mt-0.5">Google Gemini Ecosystem</p>
-                <p className="text-[11px] text-slate-400 mt-1 leading-snug">Simultaneous native processing across text, audio, video, vision, and massive 1M+ token codebases.</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+                <span className="text-[10px] font-bold uppercase text-cyan-700 dark:text-cyan-400">2. Native Multimodality</span>
+                <p className="text-xs text-slate-900 dark:text-white font-semibold mt-0.5">Google Gemini Ecosystem</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-snug">Simultaneous native processing across text, audio, video, vision, and massive 1M+ token codebases.</p>
               </div>
-              <div className="p-3 rounded-lg bg-slate-800/50 border border-slate-700/60">
-                <span className="text-[10px] font-bold uppercase text-blue-400">3. Open-Weights Empowerment</span>
-                <p className="text-xs text-white font-semibold mt-0.5">DeepSeek, Qwen, Llama, Mistral</p>
-                <p className="text-[11px] text-slate-400 mt-1 leading-snug">Democratized high-performance weights, MoE efficiency, self-hosting, and local private cloud.</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+                <span className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-400">3. Open-Weights Empowerment</span>
+                <p className="text-xs text-slate-900 dark:text-white font-semibold mt-0.5">DeepSeek, Qwen, Llama, Mistral</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-snug">Democratized high-performance weights, MoE efficiency, self-hosting, and local private cloud.</p>
               </div>
-              <div className="p-3 rounded-lg bg-slate-800/50 border border-slate-700/60">
-                <span className="text-[10px] font-bold uppercase text-purple-400">4. Ecosystem & Vertical</span>
-                <p className="text-xs text-white font-semibold mt-0.5">Copilot, Perplexity, Kimi, GLM</p>
-                <p className="text-[11px] text-slate-400 mt-1 leading-snug">Direct enterprise productivity bridges, real-time web discovery, and long-context regional leaders.</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+                <span className="text-[10px] font-bold uppercase text-purple-700 dark:text-purple-400">4. Ecosystem &amp; Vertical</span>
+                <p className="text-xs text-slate-900 dark:text-white font-semibold mt-0.5">Copilot, Perplexity, Kimi, GLM</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-snug">Direct enterprise productivity bridges, real-time web discovery, and long-context regional leaders.</p>
               </div>
             </div>
           </div>
@@ -1375,8 +1371,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                 onClick={() => setEcosystemCategoryFilter(cat.id)}
                 className={"px-3 py-1.5 rounded-lg text-xs font-bold transition-all border " + (
                   ecosystemCategoryFilter === cat.id
-                    ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/50 shadow-sm"
-                    : "bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700"
+                    ? "bg-cyan-50 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-400 dark:border-cyan-500/50 shadow-sm"
+                    : "bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700"
                 )}
               >
                 {cat.label}
@@ -1399,37 +1395,37 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                   onClick={() => setSelectedEcosystem(eco.id)}
                   className={`text-left p-4 rounded-xl border transition-all flex flex-col justify-between ${
                     active
-                      ? `${eco.color} shadow-lg ring-1 ring-cyan-500/50`
-                      : "bg-slate-900/40 border-slate-800 hover:bg-slate-900/70 hover:border-slate-700"
+                      ? `${eco.color} shadow-md dark:shadow-lg ring-1 ring-cyan-500/50`
+                      : "bg-white dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/70 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <span className="p-1.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                      <span className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
                         {eco.icon}
                       </span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800/90 text-cyan-300 border border-slate-700">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-cyan-700 dark:text-cyan-300 border border-slate-200 dark:border-slate-700">
                         {eco.badge}
                       </span>
                     </div>
-                    <div className="text-xs font-semibold text-slate-400 mb-0.5">
+                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
                       {eco.developer}
                     </div>
-                    <h3 className="text-sm sm:text-base font-bold text-white mb-2">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-2">
                       {eco.name}
                     </h3>
-                    <p className="text-xs text-slate-300 leading-relaxed mb-3">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
                       {eco.desc}
                     </p>
                     {eco.flagships && (
-                      <div className="mb-3 p-2 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1">
-                          <Sparkles className="w-3 h-3 text-cyan-400" />
+                      <div className="mb-3 p-2 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-400 flex items-center gap-1">
+                          <Sparkles className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
                           Flagship Model Roster
                         </div>
                         {eco.flagships.map((f: string, fi: number) => (
-                          <div key={fi} className="text-[11px] text-slate-200 flex items-start gap-1.5 leading-tight">
-                            <span className="text-cyan-400 font-bold shrink-0">•</span>
+                          <div key={fi} className="text-[11px] text-slate-700 dark:text-slate-200 flex items-start gap-1.5 leading-tight">
+                            <span className="text-cyan-600 dark:text-cyan-400 font-bold shrink-0">•</span>
                             <span>{f}</span>
                           </div>
                         ))}
@@ -1437,10 +1433,10 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                     )}
                   </div>
 
-                  <div className="space-y-1 pt-2.5 border-t border-slate-800/80">
+                  <div className="space-y-1 pt-2.5 border-t border-slate-200 dark:border-slate-800/80">
                     {eco.strengths.map((str: string, i: number) => (
-                      <div key={i} className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                        <CheckCircle2 className="w-3 h-3 text-cyan-400 shrink-0" />
+                      <div key={i} className="flex items-center gap-1.5 text-[11px] text-slate-700 dark:text-slate-300">
+                        <CheckCircle2 className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0" />
                         <span>{str}</span>
                       </div>
                     ))}
@@ -1452,8 +1448,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
 
           {/* Ecosystem Comparative Presets */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-slate-400">
-              Comparative Analysis & Benchmarking Presets (
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              Comparative Analysis &amp; Benchmarking Presets (
               {famousEcosystems.find((e) => e.id === selectedEcosystem)?.name}):
             </span>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -1466,9 +1462,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                       setQuery(preset);
                       handleExecute(preset);
                     }}
-                    className="text-left text-xs p-3 rounded-lg bg-slate-900/50 hover:bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-cyan-300 transition-colors flex items-start gap-2"
+                    className="text-left text-xs p-3 rounded-lg bg-white dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors flex items-start gap-2"
                   >
-                    <span className="text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
+                    <span className="text-cyan-600 dark:text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
                     <span className="leading-snug">{preset}</span>
                   </button>
                 ))}
@@ -1494,21 +1490,21 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                   }}
                   className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between ${
                     active
-                      ? "bg-slate-900/90 border-cyan-500/50 shadow-lg ring-1 ring-cyan-500/30"
-                      : "bg-slate-900/40 border-slate-800 hover:bg-slate-900/70 hover:border-slate-700"
+                      ? "bg-cyan-50 dark:bg-slate-900/90 border-cyan-500/50 shadow-md dark:shadow-lg ring-1 ring-cyan-500/30"
+                      : "bg-white dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/70 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="p-1.5 rounded-lg bg-slate-800 border border-slate-700">
+                    <span className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                       {p.icon}
                     </span>
-                    <span className="text-xs sm:text-sm font-bold text-white">{p.name}</span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">{p.name}</span>
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {p.subFeatures.map((sf) => (
                       <span
                         key={sf}
-                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800/80 text-cyan-300"
+                        className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/80 text-cyan-700 dark:text-cyan-300"
                       >
                         {sf}
                       </span>
@@ -1521,13 +1517,13 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
 
           {/* RAG In-Memory Corpus (if data_science_rag selected) */}
           {selectedPillar === "data_science_rag" && (
-            <div className="p-4 rounded-xl bg-slate-900/90 border border-emerald-500/30 space-y-2">
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-900/90 border border-emerald-300 dark:border-emerald-500/30 space-y-2 shadow-sm dark:shadow-none">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-emerald-400 flex items-center gap-1.5">
-                  <BookOpen className="w-4 h-4 text-emerald-400" />
+                <span className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                  <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   RAG Document Corpus (In-Memory Semantic Index)
                 </span>
-                <span className="text-[11px] text-slate-400 font-mono">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                   {documentContent.length} chars indexed
                 </span>
               </div>
@@ -1535,14 +1531,14 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                 value={documentContent}
                 onChange={(e) => setDocumentContent(e.target.value)}
                 rows={3}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 text-xs text-slate-900 dark:text-slate-200 font-mono focus:outline-none focus:border-emerald-500"
               />
             </div>
           )}
 
           {/* Presets */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-slate-400">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               Capability Test Presets:
             </span>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -1555,9 +1551,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                       setQuery(preset);
                       handleExecute(preset);
                     }}
-                    className="text-left text-xs p-3 rounded-lg bg-slate-900/50 hover:bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-cyan-300 transition-colors flex items-start gap-2"
+                    className="text-left text-xs p-3 rounded-lg bg-white dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors flex items-start gap-2"
                   >
-                    <span className="text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
+                    <span className="text-cyan-600 dark:text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
                     <span className="leading-snug">{preset}</span>
                   </button>
                 ))}
@@ -1580,31 +1576,33 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                   onClick={() => setSelectedDomain(d.id)}
                   className={`p-3 rounded-xl border transition-all text-left flex flex-col justify-between ${
                     active
-                      ? "bg-cyan-950/30 border-cyan-500/60 shadow-lg shadow-cyan-500/10 ring-1 ring-cyan-500/40"
-                      : "bg-slate-900/40 border-slate-800 hover:bg-slate-900/70 hover:border-slate-700"
+                      ? "bg-cyan-50 dark:bg-cyan-950/30 border-cyan-500/60 shadow-md dark:shadow-lg shadow-cyan-500/10 ring-1 ring-cyan-500/40"
+                      : "bg-white dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/70 hover:border-slate-300 dark:hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span
                       className={`p-1.5 rounded-lg border ${
                         active
-                          ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/40"
-                          : "bg-slate-800 text-slate-400 border-slate-700"
+                          ? "bg-cyan-100 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-500/40"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
                       }`}
                     >
                       {d.icon}
                     </span>
-                    {active && <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />}
+                    {active && (
+                      <span className="text-[10px] font-mono text-cyan-700 dark:text-cyan-300 uppercase">Selected</span>
+                    )}
                   </div>
-                  <div className="text-xs sm:text-sm font-bold text-white mb-0.5">{d.label}</div>
-                  <div className="text-[11px] text-slate-400 line-clamp-1">{d.desc}</div>
+                  <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mb-0.5">{d.label}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{d.desc}</div>
                 </button>
               );
             })}
           </div>
 
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-slate-400">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               Edge Telemetry Presets:
             </span>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -1617,9 +1615,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                       setQuery(preset);
                       handleExecute(preset);
                     }}
-                    className="text-left text-xs p-3 rounded-lg bg-slate-900/50 hover:bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-cyan-300 transition-colors flex items-start gap-2"
+                    className="text-left text-xs p-3 rounded-lg bg-white dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors flex items-start gap-2"
                   >
-                    <span className="text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
+                    <span className="text-cyan-600 dark:text-cyan-500 font-mono text-[10px] mt-0.5">#{idx + 1}</span>
                     <span className="leading-snug">{preset}</span>
                   </button>
                 ))}
@@ -1631,10 +1629,10 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       {/* ========================================================================= */}
       {/*                         UNIVERSAL DISPATCH CONSOLE                        */}
       {/* ========================================================================= */}
-      <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3 shadow-xl">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Terminal className="w-3.5 h-3.5 text-cyan-400" />
+      <div className="p-4 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-xl">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+            <Terminal className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
             Live Execution Console (
             {activeTab === "categories"
               ? majorCategories.find((c) => c.id === selectedCategory)?.title
@@ -1661,21 +1659,21 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
               if (e.key === "Enter") handleExecute();
             }}
             placeholder="Enter custom prompt or click any verified preset above..."
-            className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-sans"
+            className="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all font-sans"
           />
           <button
             onClick={() => handleExecute()}
             disabled={loading || (!query.trim() && !documentContent)}
-            className="px-4 py-2.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-cyan-500/20 shrink-0"
+            className="px-4 py-2.5 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-cyan-500/20 shrink-0"
           >
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
                 <span>Executing...</span>
               </>
             ) : (
               <>
-                <Send className="w-4 h-4 text-slate-950" />
+                <Send className="w-4 h-4 text-white" />
                 <span>Dispatch</span>
               </>
             )}
@@ -1687,21 +1685,21 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       {/*                            OUTPUT CONSOLE CARD                            */}
       {/* ========================================================================= */}
       {output && (
-        <div className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden shadow-2xl">
+        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-md dark:shadow-2xl">
           {/* Telemetry Header */}
-          <div className="px-4 py-2.5 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="font-bold text-white tracking-wide uppercase">
+              <Activity className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="font-bold text-slate-900 dark:text-white tracking-wide uppercase">
                 {output.pillar || output.domain || "Execution Synthesis"}
               </span>
               {output.subFeature && (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-200 dark:border-cyan-500/20">
                   {output.subFeature}
                 </span>
               )}
               {output.modelUsed && (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                   {output.modelUsed}
                 </span>
               )}
@@ -1709,8 +1707,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
 
             <div className="flex items-center gap-3">
               {latency && (
-                <span className="text-slate-400 font-mono text-[11px] flex items-center gap-1">
-                  <Activity className="w-3 h-3 text-cyan-400" />
+                <span className="text-slate-500 dark:text-slate-400 font-mono text-[11px] flex items-center gap-1">
+                  <Activity className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
                   {latency}ms
                 </span>
               )}
@@ -1719,13 +1717,13 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
               </span>
               <button
                 onClick={handleCopy}
-                className="text-slate-400 hover:text-white flex items-center gap-1 text-[11px] transition-colors"
+                className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 text-[11px] transition-colors"
                 title="Copy Output"
               >
                 {copied ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-400">Copied</span>
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
                   </>
                 ) : (
                   <>
@@ -1740,19 +1738,19 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
           {/* Response Content */}
           <div className="p-5 font-sans text-xs sm:text-sm">
             {output.error ? (
-              <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/30 text-red-300">
+              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300">
                 ⚠️ {output.error}
               </div>
             ) : (
-              renderFormattedMarkdown(output.response)
+              <SimpleMarkdownBlock text={output.response} />
             )}
           </div>
 
           {/* Real-time Web Grounding Citations */}
           {output.sources && output.sources.length > 0 && (
-            <div className="px-5 py-3 bg-slate-950/70 border-t border-slate-800">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-400 mb-2">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-700 dark:text-cyan-400 mb-2">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 Verified Real-Time Web Grounding ({output.sources.length} sources retrieved)
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1762,9 +1760,9 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                     href={src.uri}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-[11px] text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 transition-colors"
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-700 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 hover:border-cyan-500/40 transition-colors"
                   >
-                    <ExternalLink className="w-3 h-3 text-cyan-400 shrink-0" />
+                    <ExternalLink className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0" />
                     <span className="truncate max-w-[200px]">{src.title || src.uri}</span>
                   </a>
                 ))}

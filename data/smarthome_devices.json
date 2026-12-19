@@ -1,0 +1,44 @@
+{
+  "rooms": [
+    {
+      "id": "living-room",
+      "name": "Living Room",
+      "on": true,
+      "brightness": 72,
+      "colorHex": "#ff8800"
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "on": false,
+      "brightness": 40,
+      "colorHex": "#a78bfa"
+    },
+    {
+      "id": "studio",
+      "name": "Studio",
+      "on": true,
+      "brightness": 100,
+      "colorHex": "#38bdf8"
+    }
+  ],
+  "thermostat": {
+    "targetTempC": 22,
+    "currentTempC": 23,
+    "mode": "Cool"
+  },
+  "locks": [
+    {
+      "id": "front-door",
+      "name": "Front Door Lock",
+      "locked": true
+    },
+    {
+      "id": "studio-door",
+      "name": "Studio Access Lock",
+      "locked": true
+    }
+  ],
+  "webhooks": [],
+  "updatedAt": "2026-12-19T10:15:35.552Z"
+}

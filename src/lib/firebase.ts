@@ -9,6 +9,14 @@ import {
 } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  buildActiveWorkspaceScopes,
+  classifyFirebaseAuthError,
+} from './firebaseAuthUtils';
+
+export interface GoogleSignInOptions {
+  includeWorkspaceScopes?: boolean;
+}
 
 // Initialize Firebase App
 export const app = initializeApp(firebaseConfig);
@@ -19,10 +27,11 @@ export const db = databaseId
   : getFirestore(app);
 export const dbFirestore = db;
 
-// Connection validation
+// Connection validation (only runs against user's own document when signed in)
 export async function testFirestoreConnection() {
+  if (!auth.currentUser) return;
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'users', auth.currentUser.uid));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
@@ -132,14 +141,36 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/classroom.rosters',
 ];
 
-// Add scopes to provider
-for (const scope of WORKSPACE_SCOPES) {
-  provider.addScope(scope);
-}
-
 // In-Memory Token Cache (Never stored in localStorage)
 let cachedAccessToken: string | null = null;
-let isSigningIn = false;
+let inFlightSignIn: Promise<{ user: User; accessToken: string | null } | null> | null = null;
+
+function readDisabledWorkspaceServices(): Record<string, boolean> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem('sarvagya_disabled_workspace_scopes_v1');
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function buildGoogleProvider(includeWorkspaceScopes: boolean): GoogleAuthProvider {
+  const authProvider = new GoogleAuthProvider();
+  authProvider.setCustomParameters({ prompt: 'select_account' });
+  if (includeWorkspaceScopes) {
+    const activeScopes = buildActiveWorkspaceScopes(
+      WORKSPACE_SCOPES,
+      readDisabledWorkspaceServices()
+    );
+    for (const scope of activeScopes) {
+      authProvider.addScope(scope);
+    }
+  }
+  return authProvider;
+}
 
 // Auth State Listener
 export const initAuth = (
@@ -157,19 +188,41 @@ export const initAuth = (
 };
 
 // Sign In with Google Popup
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string | null } | null> => {
-  try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    cachedAccessToken = credential?.accessToken || null;
-    return { user: result.user, accessToken: cachedAccessToken };
-  } catch (error: any) {
-    console.error('Sign-in error:', error);
-    throw error;
-  } finally {
-    isSigningIn = false;
+export const googleSignIn = async (
+  options?: GoogleSignInOptions
+): Promise<{ user: User; accessToken: string | null } | null> => {
+  if (inFlightSignIn) {
+    return inFlightSignIn;
   }
+
+  const includeWorkspaceScopes = options?.includeWorkspaceScopes === true;
+  const run = (async () => {
+    try {
+      const authProvider = buildGoogleProvider(includeWorkspaceScopes);
+      const result = await signInWithPopup(auth, authProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        cachedAccessToken = credential.accessToken;
+      }
+      return { user: result.user, accessToken: cachedAccessToken };
+    } catch (error: unknown) {
+      const classified = classifyFirebaseAuthError(error);
+      if (classified.isUserCancelled) {
+        return null;
+      }
+      if (classified.shouldLogError) {
+        console.error('Sign-in error:', error);
+      } else {
+        console.warn('Sign-in notice:', classified.code || classified.userMessage);
+      }
+      throw new Error(classified.userMessage || 'Google Sign-In could not complete.');
+    } finally {
+      inFlightSignIn = null;
+    }
+  })();
+
+  inFlightSignIn = run;
+  return run;
 };
 
 export const getAccessToken = async (): Promise<string | null> => {
@@ -178,6 +231,21 @@ export const getAccessToken = async (): Promise<string | null> => {
 
 export const setAccessToken = (token: string | null) => {
   cachedAccessToken = token;
+};
+
+export const revokeWorkspaceToken = async (): Promise<boolean> => {
+  const token = cachedAccessToken;
+  cachedAccessToken = null;
+  if (!token) return false;
+  try {
+    const res = await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 };
 
 export const logout = async () => {

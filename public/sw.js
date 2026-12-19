@@ -1,34 +1,7 @@
-// SARVAGYA Universal Service Worker v1.2
-// High-Resilience Offline Caching & Interception Shield
+// SARVAGYA Universal Service Worker v2.0
+// Shell Offline Support ONLY — Strict Bypass for All Authenticated /api/ Routes
 
-const SHELL_CACHE = "sarvagya-shell-v1";
-const AI_CACHE = "sarvagya-ai-responses-v1";
-const PROFILE_CACHE = "sarvagya-profile-settings-v1";
-
-const DEFAULT_PROFILE = {
-  name: "Sarvagya Explorer",
-  avatar: "✨",
-  theme: "dark",
-  goal: "Autonomous Learning & Enterprise Research",
-  interests: "Science, AI Architectures, Stock Analytics, Space, Workspace Automations",
-  created: new Date().toISOString(),
-  learningStyle: "Interactive & Scientific",
-  pacing: "Adaptive",
-  allowGoogleSearch: true,
-  allowOfficeFeed: true,
-  allowSelfUpdates: true,
-  communicationStyle: "Analytical, Insightful & Direct",
-  sentimentLabel: "Positive",
-  sentimentScore: 0.94,
-  rapportLevel: "Empathetic Resonance (Level 5)",
-  bondLevel: 100,
-  interactionCount: 142,
-  brainwaveProfile: "Beta",
-  soundscapeEnabled: false,
-  soundscapeVolume: 0.35,
-  pinnedApps: ["google-drive", "google-sheets", "gmail", "gemini-live", "buyhatke", "stocks"]
-};
-
+const SHELL_CACHE = "sarvagya-shell-v2";
 const SHELL_ASSETS = ["/", "/index.html"];
 
 self.addEventListener("install", (event) => {
@@ -45,9 +18,10 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (![SHELL_CACHE, AI_CACHE, PROFILE_CACHE].includes(key)) {
+          if (key !== SHELL_CACHE) {
             return caches.delete(key);
           }
+          return Promise.resolve();
         })
       );
     })
@@ -55,59 +29,25 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Network-First with Timeout
-async function fetchWithTimeout(request, timeout = 4000) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-  try {
-    const response = await fetch(request, { signal: controller.signal });
-    clearTimeout(timeoutId);
-    return response;
-  } catch (err) {
-    clearTimeout(timeoutId);
-    throw err;
-  }
-}
-
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Strictly skip external services like Google Maps
-  if (url.origin.includes("googleapis.com") || url.origin.includes("gstatic.com")) {
+  // Strictly skip external origins (Google APIs, gstatic, Maps, CDNs)
+  if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Intercept profile and settings
-  if (url.pathname === "/api/user/profile" || url.pathname === "/api/user/settings") {
-    if (event.request.method === "GET") {
-      event.respondWith(
-        fetchWithTimeout(event.request, 3000)
-          .then((response) => {
-            if (response.ok) {
-              const resClone = response.clone();
-              caches.open(PROFILE_CACHE).then((cache) => cache.put(event.request, resClone));
-            }
-            return response;
-          })
-          .catch(async () => {
-            const cached = await caches.match(event.request);
-            if (cached) return cached;
-            return new Response(JSON.stringify(DEFAULT_PROFILE), {
-              headers: { "Content-Type": "application/json" }
-            });
-          })
-      );
-      return;
-    }
+  // Strictly bypass ALL /api/* requests so authenticated server state & errors are never spoofed
+  if (url.pathname.startsWith("/api/")) {
+    return;
   }
 
-  // Handle Shell navigation
+  // Handle offline HTML shell fallback only for navigation requests
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request).catch(async () => {
         const cached = await caches.match("/index.html");
-        return cached || fetch(event.request);
+        return cached || Response.error();
       })
     );
   }
@@ -122,28 +62,13 @@ self.addEventListener("message", (event) => {
       self.skipWaiting();
       break;
 
-    case "CACHE_PROFILE":
-      caches.open(PROFILE_CACHE).then((cache) => {
-        cache.put(
-          new Request("/api/user/profile"),
-          new Response(JSON.stringify(data.payload), {
-            headers: { "Content-Type": "application/json" }
-          })
-        );
-      });
-      break;
-
     case "GET_CACHE_STATS":
-      Promise.all([
-        caches.open(SHELL_CACHE).then((c) => c.keys()),
-        caches.open(AI_CACHE).then((c) => c.keys()),
-        caches.open(PROFILE_CACHE).then((c) => c.keys())
-      ]).then(([shellKeys, aiKeys, profileKeys]) => {
+      caches.open(SHELL_CACHE).then((c) => c.keys()).then((shellKeys) => {
         event.ports[0]?.postMessage({
           shellCacheCount: shellKeys.length,
-          aiCacheCount: aiKeys.length,
-          profileCacheCount: profileKeys.length,
-          status: "Active & Synced"
+          aiCacheCount: 0,
+          profileCacheCount: 0,
+          status: "Active (API Bypass Enforced)",
         });
       });
       break;

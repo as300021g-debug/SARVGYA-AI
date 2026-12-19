@@ -1,0 +1,20 @@
+{
+  "name": "SARVAGYA AI — Universal Intelligence Platform",
+  "short_name": "SARVAGYA AI",
+  "description": "Universal personal AI super-intelligence platform powered by Google Gemini with live web grounding, multimodal creation, Workspace sync, and autonomous tools.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#020617",
+  "background_color": "#020617",
+  "categories": ["productivity", "utilities", "developer"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

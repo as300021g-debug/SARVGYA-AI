@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="sarvagyaBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#020617" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="sarvagyaCore" x1="20" y1="20" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#sarvagyaBg)" />
+  <rect x="4" y="4" width="120" height="120" rx="24" stroke="url(#sarvagyaCore)" stroke-opacity="0.35" stroke-width="2" />
+  <path d="M64 22L75 53L106 64L75 75L64 106L53 75L22 64L53 53L64 22Z" fill="url(#sarvagyaCore)" />
+  <circle cx="64" cy="64" r="10" fill="#020617" />
+  <circle cx="64" cy="64" r="5" fill="#e2e8f0" />
+</svg>

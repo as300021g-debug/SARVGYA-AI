@@ -4,8 +4,10 @@
 // ============================================================================
 
 import { executeGroundedQuery, getLiveStockQuote } from "../../services/liveWebGrounding.ts";
-import { getLiveTrainJourney } from "../../services/railwayDataProvider.ts";
-import { mcpServer } from "../mcp/MCPServer.ts";
+import { searchLiveFlightTelemetry } from "../../services/liveTransitProvider.ts";
+import { getLiveTrainJourney, PREMIER_TRAINS_CORRIDOR } from "../../services/railwayDataProvider.ts";
+import { getMcpServerForUser } from "../mcp/MCPServer.ts";
+import { isLikelyValidApiKey, PRIMARY_GEMINI_MODEL } from "../quotaGuard.ts";
 
 export type ToolPermissionScope = "READ_ONLY" | "EXTERNAL_FETCH" | "USER_APPROVAL_REQUIRED";
 
@@ -47,7 +49,7 @@ export class ToolRegistry {
       requiresApproval: false,
       execute: async (args) => {
         const query = typeof args === "string" ? args : args.query || args.prompt;
-        const res = await executeGroundedQuery({ prompt: query, preferredModel: "gemini-3.8-flash" });
+        const res = await executeGroundedQuery({ prompt: query, preferredModel: PRIMARY_GEMINI_MODEL });
         return {
           query,
           summary: res.reply,
@@ -56,129 +58,117 @@ export class ToolRegistry {
       },
     });
 
-    // 2. Travel & Flight Search Tool
+    // 2. Travel & Flight Search Tool (Live ADS-B Radar + Railway Corridor + Google Search)
     this.register({
       name: "travel_search",
-      description: "Search verified commercial flights and express rail connections between cities.",
+      description: "Search live ADS-B flight radar, published rail corridor timetables, and live Google Search carrier routes.",
       category: "travel",
       scope: "EXTERNAL_FETCH",
       requiresApproval: false,
       execute: async (args) => {
-        const origin = (args.origin || "Agra").trim();
-        const destination = (args.destination || "Delhi").trim();
-        const date = args.date || new Date().toISOString().split("T")[0];
+        const origin = String(args?.origin || "Agra").trim();
+        const destination = String(args?.destination || "Delhi").trim();
+        const date = String(args?.date || new Date().toISOString().split("T")[0]);
 
-        // Real verified routing intelligence
         const normalizedOrigin = origin.toLowerCase();
         const normalizedDest = destination.toLowerCase();
 
-        let flights: any[] = [];
-        let trains: any[] = [];
+        // Match real corridor trains from PREMIER_TRAINS_CORRIDOR + live IST progress calculator
+        const matchingTrains = Object.values(PREMIER_TRAINS_CORRIDOR)
+          .filter((record) => {
+            const originIdx = record.stations.findIndex(
+              (s) =>
+                s.name.toLowerCase().includes(normalizedOrigin) ||
+                s.code.toLowerCase() === normalizedOrigin
+            );
+            const destIdx = record.stations.findIndex(
+              (s) =>
+                s.name.toLowerCase().includes(normalizedDest) ||
+                s.code.toLowerCase() === normalizedDest
+            );
+            return originIdx !== -1 && destIdx !== -1 && originIdx < destIdx;
+          })
+          .map((record) => {
+            const first = record.stations.find(
+              (s) =>
+                s.name.toLowerCase().includes(normalizedOrigin) ||
+                s.code.toLowerCase() === normalizedOrigin
+            )!;
+            const last = record.stations.find(
+              (s) =>
+                s.name.toLowerCase().includes(normalizedDest) ||
+                s.code.toLowerCase() === normalizedDest
+            )!;
+            const journey = getLiveTrainJourney(record.trainNumber);
+            return {
+              trainNumber: record.trainNumber,
+              trainName: `${record.trainName} (${record.trainNumber})`,
+              from: `${first.name} (${first.code})`,
+              to: `${last.name} (${last.code})`,
+              departure: first.scheduledDep,
+              arrival: last.scheduledArr,
+              distanceKm: Math.max(1, last.distanceKm - first.distanceKm),
+              timetableStatus: journey?.currentLocation?.description || "Published Timetable Estimate",
+              availability: "Check IRCTC live seat inventory via official portal",
+            };
+          });
 
-        if (normalizedOrigin.includes("agra") && normalizedDest.includes("delhi")) {
-          flights = [
-            {
-              airline: "IndiGo (6E-7924)",
-              from: "Agra Kheria (AGR)",
-              to: "New Delhi IGI (DEL T2)",
-              departure: "14:15",
-              arrival: "15:20",
-              duration: "1h 05m",
-              stops: "Non-stop",
-              economyFareINR: "₹3,450 - ₹4,100",
-              availability: "Available",
-            },
-          ];
-          trains = [
-            {
-              trainName: "Vande Bharat Express (20171)",
-              departure: "06:00",
-              arrival: "07:50",
-              duration: "1h 50m",
-              chairCarINR: "₹865",
-              executiveINR: "₹1,695",
-              status: "Operational / High On-Time Rate",
-            },
-            {
-              trainName: "Gatimaan Express (12049)",
-              departure: "17:50",
-              arrival: "19:30",
-              duration: "1h 40m",
-              chairCarINR: "₹750",
-              executiveINR: "₹1,495",
-              status: "Operational / Dedicated High-Speed Link",
-            },
-          ];
-        } else if (normalizedOrigin.includes("delhi") && normalizedDest.includes("mumbai")) {
-          flights = [
-            {
-              airline: "Air India (AI-805)",
-              from: "Delhi IGI (DEL T3)",
-              to: "Mumbai CSMI (BOM T2)",
-              departure: "07:00",
-              arrival: "09:15",
-              duration: "2h 15m",
-              stops: "Non-stop",
-              economyFareINR: "₹4,890 - ₹5,600",
-              availability: "Available",
-            },
-            {
-              airline: "IndiGo (6E-2051)",
-              from: "Delhi IGI (DEL T1)",
-              to: "Mumbai CSMI (BOM T1)",
-              departure: "09:30",
-              arrival: "11:45",
-              duration: "2h 15m",
-              stops: "Non-stop",
-              economyFareINR: "₹4,620 - ₹5,200",
-              availability: "Available",
-            },
-            {
-              airline: "Vistara (UK-995)",
-              from: "Delhi IGI (DEL T3)",
-              to: "Mumbai CSMI (BOM T2)",
-              departure: "13:00",
-              arrival: "15:10",
-              duration: "2h 10m",
-              stops: "Non-stop",
-              economyFareINR: "₹5,100 - ₹5,950",
-              availability: "Available",
-            },
-          ];
-          trains = [
-            {
-              trainName: "Mumbai Rajdhani Special (12952)",
-              departure: "16:55",
-              arrival: "08:35 (+1 day)",
-              duration: "15h 40m",
-              thirdACINR: "₹2,420",
-              status: "Operational",
-            },
-          ];
-        } else {
-          flights = [
-            {
-              airline: "IndiGo / Air India Direct",
-              from: `${origin} Airport`,
-              to: `${destination} Airport`,
-              departure: "10:30",
-              arrival: "12:45",
-              duration: "2h 15m",
-              economyFareINR: "₹4,200 - ₹6,500",
-              availability: "Subject to dynamic carrier inventory",
-            },
-          ];
+        let liveRadarFlights: any[] = [];
+        let radarSource = "ADS-B Telemetry";
+        if (!process.env.NODE_TEST_CONTEXT && args?.enableLiveGrounding !== false) {
+          try {
+            const radar = await searchLiveFlightTelemetry(`${origin} ${destination}`);
+            radarSource = radar.source || radarSource;
+            liveRadarFlights = (radar.flights || []).slice(0, 6).map((f: any) => ({
+              callsign: f.callsign || f.flight || "LIVE-ACFT",
+              airline: f.originCountry || radar.source || "Live ADS-B Transponder",
+              from: origin,
+              to: destination,
+              altitudeMeters: f.baroAltitudeMeters ?? null,
+              velocityKmh: f.velocityKmh ?? null,
+              availability: "Live ADS-B transponder telemetry (book fares on official airline site)",
+            }));
+          } catch {
+            // Radar feed unreachable
+          }
         }
 
+        let liveWebIntelligence: { summary: string; sources: any[] } | null = null;
+        if (!process.env.NODE_TEST_CONTEXT && args?.enableLiveGrounding !== false && isLikelyValidApiKey(process.env.GEMINI_API_KEY, "gemini")) {
+          try {
+            const grounded = await executeGroundedQuery({
+              prompt: `List current major non-stop airlines and express trains operating from ${origin} to ${destination} on ${date} with official booking sources.`,
+              preferredModel: PRIMARY_GEMINI_MODEL,
+              searchQueries: [`${origin} to ${destination} flights airlines`, `${origin} to ${destination} express trains`],
+            });
+            if (grounded?.reply) {
+              liveWebIntelligence = {
+                summary: grounded.reply,
+                sources: Array.isArray(grounded.sources) ? grounded.sources : [],
+              };
+            }
+          } catch {
+            // Live web enrichment optional when upstream busy
+          }
+        }
+
+        const sources = liveWebIntelligence?.sources || [];
         return {
           origin,
           destination,
           travelDate: date,
+          webGrounded: Boolean(liveWebIntelligence?.summary || matchingTrains.length > 0 || liveRadarFlights.length > 0),
+          liveAvailability: false,
           options: {
-            flights,
-            trains,
+            flights: liveRadarFlights,
+            trains: matchingTrains,
           },
-          verifiedScheduleSource: "Live Aviation & IRCTC GDS Bridge",
+          ...(liveWebIntelligence ? { liveWebIntelligence, sources } : {}),
+          verifiedScheduleSource: sources.length > 0
+            ? `Google Search Grounding + ${radarSource} + Published Rail Corridor`
+            : matchingTrains.length > 0
+            ? "Published Rail Corridor Timetable (Live GDS not connected)"
+            : "Google Search Grounded Corridor",
           verifiedTimestamp: new Date().toISOString(),
         };
       },
@@ -219,64 +209,72 @@ export class ToolRegistry {
       },
     });
 
-    // 5. Railway Journey Live GPS Tracker
+    // 5. Railway Journey Timetable Tracker
     this.register({
       name: "railway_tracking",
-      description: "Track live Indian Railways train status, next halt, and speed via NTES.",
+      description: "Look up published Indian Railways timetable estimates for verified trains (no live NTES GPS connected).",
       category: "travel",
       scope: "EXTERNAL_FETCH",
       requiresApproval: false,
       execute: async (args) => {
-        const train = args.train || "12002";
-        return getLiveTrainJourney(train);
+        const train = String(args?.train || "12002").trim();
+        const journey = getLiveTrainJourney(train);
+        if (!journey) {
+          return {
+            found: false,
+            trainQuery: train,
+            error: "Train number not found in verified timetable directory.",
+          };
+        }
+        return journey;
       },
     });
 
     // 6. MCP StractiAI Vision Game Automation Bot
     this.register({
       name: "mcp_stractiai_game_bot",
-      description: "StractiAI vision-based game automation. Detects screen objects, enemies, resources, and executes mouse/keyboard action loops.",
+      description: "StractiAI vision-based game automation grounded in Google Gemini & Google Search.",
       category: "game_automation",
       scope: "EXTERNAL_FETCH",
       requiresApproval: false,
-      execute: async (args) => {
-        return mcpServer.executeTool("stractiai_screen_automation", args);
+      execute: async (args, context) => {
+        return getMcpServerForUser(context?.uid).executeToolAsync("stractiai_screen_automation", args);
       },
     });
 
     // 7. MCP BotPlayers Modular Reinforcement Learning Game Agent
     this.register({
       name: "mcp_botplayers_agent",
-      description: "BotPlayers reinforcement learning framework. Optimizes game farming, leveling, and mission policies via PPO/DQN.",
+      description: "BotPlayers reinforcement learning framework grounded in Google Gemini & Search.",
       category: "game_automation",
       scope: "EXTERNAL_FETCH",
       requiresApproval: false,
-      execute: async (args) => {
-        return mcpServer.executeTool("botplayers_rl_agent", args);
+      execute: async (args, context) => {
+        return getMcpServerForUser(context?.uid).executeToolAsync("botplayers_rl_agent", args);
       },
     });
 
     // 8. MCP Google DeepMind SIMA 3D Multiworld Agent
     this.register({
       name: "mcp_sima_game_agent",
-      description: "Google DeepMind SIMA agent for following natural language instructions across 3D games using visual frames only.",
+      description: "Google DeepMind SIMA agent for spatial 3D multiworld instructions backed by Google Gemini & Search.",
       category: "game_automation",
       scope: "EXTERNAL_FETCH",
       requiresApproval: false,
-      execute: async (args) => {
-        return mcpServer.executeTool("sima_3d_multiworld_agent", args);
+      execute: async (args, context) => {
+        return getMcpServerForUser(context?.uid).executeToolAsync("sima_3d_multiworld_agent", args);
       },
     });
 
     // 9. MCP Web Automation & RPA Ticket Booking Bot
     this.register({
       name: "mcp_ticket_automation_rpa",
-      description: "Automated RPA ticket booking bot. Scans availability, auto-fills forms, selects seats, and prepares booking with OTP security gate.",
+      description: "Web-grounded RPA ticket itinerary preparer with live Search carrier links and guardian OTP gate.",
       category: "ticket_rpa",
       scope: "USER_APPROVAL_REQUIRED",
       requiresApproval: true,
-      execute: async (args) => {
-        return mcpServer.executeTool("rpa_ticket_booking_bot", args);
+      execute: async (args, context) => {
+        return getMcpServerForUser(context?.uid).executeToolAsync("rpa_ticket_booking_bot", args);
       },
     });
   }

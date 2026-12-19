@@ -27,11 +27,11 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   sparkline,
 }) => {
   const badgeColorMap = {
-    emerald: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-    blue: "bg-blue-500/10 text-blue-400 border-blue-500/20",
-    amber: "bg-amber-500/10 text-amber-400 border-amber-500/20",
-    purple: "bg-purple-500/10 text-purple-400 border-purple-500/20",
-    rose: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+    emerald: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20",
+    blue: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20",
+    amber: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20",
+    purple: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20",
+    rose: "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20",
   };
 
   // Generate lightweight SVG sparkline
@@ -68,9 +68,9 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   };
 
   return (
-    <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-slate-700 transition flex flex-col justify-between space-y-3">
+    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition flex flex-col justify-between space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-400 flex items-center gap-1.5 truncate">
+        <span className="text-xs font-medium text-slate-600 dark:text-slate-400 flex items-center gap-1.5 truncate">
           {icon || <Activity className="w-3.5 h-3.5 text-slate-500" />}
           {title}
         </span>
@@ -85,25 +85,25 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 
       <div className="flex items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-bold text-slate-100 font-mono tracking-tight">
+          <span className="text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tracking-tight">
             {value}
           </span>
-          {unit && <span className="text-xs text-slate-400 font-mono">{unit}</span>}
+          {unit && <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">{unit}</span>}
         </div>
         {renderSparkline()}
       </div>
 
       {(subValue || trendPercent !== undefined) && (
-        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/60">
+        <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-slate-800/60">
           <span>{subValue || "Normalized"}</span>
           {trendPercent !== undefined && (
             <div
               className={`flex items-center gap-0.5 font-medium ${
                 trend === "up"
-                  ? "text-emerald-400"
+                  ? "text-emerald-600 dark:text-emerald-400"
                   : trend === "down"
-                  ? "text-rose-400"
-                  : "text-slate-400"
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-slate-500 dark:text-slate-400"
               }`}
             >
               {trend === "up" ? (

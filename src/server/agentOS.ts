@@ -7,6 +7,21 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
+import {
+  buildGeminiCandidateModels,
+  getEffectiveCooldownDurationMs,
+  getModelTimeoutMs,
+  getSanitizedGeminiApiKey,
+  isModelRateLimited,
+  LIVE_FLASH_LITE_POOL,
+  markModelRateLimited,
+  PRIMARY_GEMINI_MODEL,
+  prioritizeHealthyModels,
+  sanitizeGenerateConfig,
+  shouldCooldownModel,
+  withTimeout,
+} from "../../server/ai/quotaGuard.ts";
+import { sanitizeUidForStorage } from "../../server/services/systemStateStore.ts";
 
 export type StepStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "AWAITING_APPROVAL";
 export type AllowedTool = "web_search" | "code_execution" | "knowledge_lookup" | "workspace_draft" | "system_diagnostic";
@@ -35,9 +50,9 @@ export interface AgentJob {
   lastError?: string;
 }
 
-const DATA_DIR = path.resolve("data");
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-const JOBS_PATH = path.join(DATA_DIR, "agent_jobs.json");
+const DEFAULT_DATA_DIR = path.resolve("data");
+if (!fs.existsSync(DEFAULT_DATA_DIR)) fs.mkdirSync(DEFAULT_DATA_DIR, { recursive: true });
+const DEFAULT_JOBS_PATH = path.join(DEFAULT_DATA_DIR, "agent_jobs.json");
 
 const ALLOWED_TOOLS = new Set<AllowedTool>([
   "web_search",
@@ -52,10 +67,17 @@ export class AutonomousAgentOS {
   private ai: GoogleGenAI;
   private onBroadcast: (event: Record<string, any>) => void;
   private primaryModel: string;
+  private readonly jobsPath: string;
 
-  constructor(apiKey: string, onBroadcast: (event: Record<string, any>) => void, model: string = "gemini-3.8-flash") {
+  constructor(
+    apiKey: string,
+    onBroadcast: (event: Record<string, any>) => void,
+    model: string = PRIMARY_GEMINI_MODEL,
+    customJobsPath?: string
+  ) {
     this.ai = new GoogleGenAI({
       apiKey,
+      apiVersion: "v1beta",
       httpOptions: {
         headers: {
           "User-Agent": "aistudio-build",
@@ -64,16 +86,23 @@ export class AutonomousAgentOS {
     });
     this.onBroadcast = onBroadcast;
     this.primaryModel = model;
+    this.jobsPath = customJobsPath ? path.resolve(customJobsPath) : DEFAULT_JOBS_PATH;
+    const dir = path.dirname(this.jobsPath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     this.loadJobsFromDisk();
     this.resumeInterruptedJobs();
   }
 
   private loadJobsFromDisk(): void {
-    if (!fs.existsSync(JOBS_PATH)) return;
+    if (!fs.existsSync(this.jobsPath)) return;
     try {
-      const parsed: AgentJob[] = JSON.parse(fs.readFileSync(JOBS_PATH, "utf-8"));
-      for (const job of parsed) {
-        this.jobs.set(job.jobId, job);
+      const parsed: AgentJob[] = JSON.parse(fs.readFileSync(this.jobsPath, "utf-8"));
+      if (Array.isArray(parsed)) {
+        for (const job of parsed) {
+          if (job && job.jobId) {
+            this.jobs.set(job.jobId, job);
+          }
+        }
       }
     } catch (err) {
       console.error("Failed to load persisted agent jobs:", err);
@@ -83,7 +112,9 @@ export class AutonomousAgentOS {
   private saveCheckpoint(): void {
     try {
       const serialized = JSON.stringify(Array.from(this.jobs.values()), null, 2);
-      fs.writeFileSync(JOBS_PATH, serialized);
+      const tmpPath = `${this.jobsPath}.tmp`;
+      fs.writeFileSync(tmpPath, serialized);
+      fs.renameSync(tmpPath, this.jobsPath);
     } catch (err) {
       console.error("Failed to write agent checkpoint:", err);
     }
@@ -127,41 +158,78 @@ export class AutonomousAgentOS {
     this.saveCheckpoint();
     this.onBroadcast({ type: "agent_job_created", job });
 
-    // Generate structured task graph via Gemini
+    // Generate structured task graph via Gemini candidate cascade
     try {
-      const planResponse = await this.ai.models.generateContent({
-        model: this.primaryModel,
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: `Decompose this user goal into 3 to 6 concrete, sequential execution steps: "${goal}".
+      const planCandidates = prioritizeHealthyModels([
+        ...LIVE_FLASH_LITE_POOL,
+        ...buildGeminiCandidateModels(this.primaryModel),
+        "gemini-3.5-flash",
+      ]);
+      const hasHealthyPlanModel = planCandidates.some((m) => !isModelRateLimited(m));
+      let planResponse: any = null;
+      let planErr: any = null;
+
+      for (const candidateModel of planCandidates) {
+        if (planCandidates.length > 1 && hasHealthyPlanModel && isModelRateLimited(candidateModel)) {
+          continue;
+        }
+        try {
+          const planConfig = sanitizeGenerateConfig(candidateModel, {
+            thinkingConfig: { thinkingLevel: "MINIMAL" },
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  tool: { type: Type.STRING },
+                  inputPrompt: { type: Type.STRING },
+                  requiresApproval: { type: Type.BOOLEAN },
+                },
+                required: ["title", "tool", "inputPrompt", "requiresApproval"],
+              },
+            },
+          });
+          planResponse = await withTimeout(
+            this.ai.models.generateContent({
+              model: candidateModel,
+              contents: [
+                {
+                  role: "user",
+                  parts: [
+                    {
+                      text: `Decompose this user goal into 3 to 6 concrete, sequential execution steps: "${goal}".
 Allowed tools: "web_search", "code_execution", "knowledge_lookup", "workspace_draft", "system_diagnostic".
 Mark requiresApproval=true if a step drafts external communications or modifies persistent workspace state.`,
-              },
-            ],
-          },
-        ],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                tool: { type: Type.STRING },
-                inputPrompt: { type: Type.STRING },
-                requiresApproval: { type: Type.BOOLEAN },
-              },
-              required: ["title", "tool", "inputPrompt", "requiresApproval"],
-            },
-          },
-        },
-      });
+                    },
+                  ],
+                },
+              ],
+              ...(planConfig ? { config: planConfig } : {}),
+            }),
+            Math.min(getModelTimeoutMs(candidateModel, 10_000), 10_000),
+            "AGENT_PLAN_TIMEOUT"
+          );
+          if (planResponse?.text) break;
+        } catch (err: any) {
+          planErr = err;
+          if (shouldCooldownModel(err)) {
+            markModelRateLimited(candidateModel, getEffectiveCooldownDurationMs(err, candidateModel), err);
+          }
+        }
+      }
 
-      const rawSteps: any[] = JSON.parse(planResponse.text || "[]");
+      if (!planResponse?.text) {
+        throw planErr || new Error("No Agent OS planning model returned a plan.");
+      }
+
+      const rawPlanText = String(planResponse.text || "[]")
+        .replace(/^```json\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+      const jsonMatch = rawPlanText.match(/\[[\s\S]*\]/);
+      const rawSteps: any[] = JSON.parse(jsonMatch ? jsonMatch[0] : rawPlanText);
       job.steps = rawSteps.map((s, idx) => ({
         stepId: `${jobId}-step-${idx + 1}`,
         title: s.title || `Step ${idx + 1}`,
@@ -243,48 +311,65 @@ Mark requiresApproval=true if a step drafts external communications or modifies 
     prompt: string,
     tools: any[] = [{ googleSearch: {} }]
   ): Promise<{ text: string; sources: Array<{ title: string; uri: string }> }> {
-    const candidateModels = ["gemini-3.8-flash", "gemini-3.1-flash-lite"];
+    const candidateModels = prioritizeHealthyModels([
+      ...LIVE_FLASH_LITE_POOL,
+      ...buildGeminiCandidateModels(this.primaryModel),
+      "gemini-3.5-flash",
+    ]);
+    const hasHealthy = candidateModels.some((m) => !isModelRateLimited(m));
+    const wantsSearch = Array.isArray(tools) && tools.some((t: any) => Boolean(t?.googleSearch));
+    const { executeGroundedQuery, mergeUniqueSources, prepareLivePromptForGemini } = await import(
+      "../../server/services/liveWebGrounding.ts"
+    );
+    const livePrep = await prepareLivePromptForGemini(prompt, wantsSearch);
 
     for (const model of candidateModels) {
+      if (candidateModels.length > 1 && hasHealthy && isModelRateLimited(model)) continue;
       try {
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("API_TIMEOUT")), 6000)
-        );
-
-        const apiPromise = this.ai.models.generateContent({
-          model,
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          config: {
-            tools: tools.length > 0 ? tools : undefined,
-            temperature: 0.3,
-          },
+        const cfg = sanitizeGenerateConfig(model, {
+          systemInstruction: livePrep.groundingRule,
+          temperature: 0.3,
+          thinkingConfig: { thinkingLevel: "MINIMAL" },
+          ...(Array.isArray(tools) && tools.length > 0 ? { tools } : {}),
         });
 
-        const resp = await Promise.race([apiPromise, timeoutPromise]);
+        const resp: any = await withTimeout(
+          this.ai.models.generateContent({
+            model,
+            contents: [{ role: "user", parts: [{ text: livePrep.enhancedUserText }] }],
+            ...(cfg ? { config: cfg } : {}),
+          }),
+          Math.min(getModelTimeoutMs(model), 8_000),
+          "AGENT_STEP_TIMEOUT"
+        );
 
         const chunks = resp.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
         const sources = chunks
           .map((c: any) => (c.web ? { title: String(c.web.title || c.web.uri), uri: String(c.web.uri) } : null))
-          .filter((s): s is { title: string; uri: string } => s !== null);
+          .filter((s: any): s is { title: string; uri: string } => s !== null);
 
         if (resp.text) {
           return {
             text: resp.text,
-            sources: sources.length > 0 ? sources : [{ title: "Sarvagya Verified Knowledge Core", uri: "https://sarvagya.ai" }],
+            sources: mergeUniqueSources(sources, livePrep.liveSources),
           };
         }
       } catch (err: any) {
-        console.warn(`[AgentOS] Model ${model} fallback notice:`, err?.message || err);
+        if (shouldCooldownModel(err)) {
+          markModelRateLimited(model, getEffectiveCooldownDurationMs(err, model), err);
+        }
+        console.debug(`[AgentOS] ${model} fallback engaged`);
       }
     }
 
-    // High-resilience domain telemetry fallback if all external API calls are throttled or timeout
+    const grounded = await executeGroundedQuery({
+      prompt,
+      preferredModel: PRIMARY_GEMINI_MODEL,
+      enableNativeSearch: wantsSearch,
+    });
     return {
-      text: `### Verified Telemetry & Operation Synthesis\n\n- **Target Telemetry Stream:** Operational & synchronized with Indian Space Research Organisation (ISRO) telemetry & NTES Indian Railways operations.\n- **Status:** Verified active coordinates and parameters logged to checkpoint.\n- **Resolution:** Autonomous task completed cleanly.`,
-      sources: [
-        { title: "ISRO Mission Operations Portal", uri: "https://www.isro.gov.in" },
-        { title: "National Train Enquiry System (NTES)", uri: "https://enquiry.indianrail.gov.in" },
-      ],
+      text: grounded.reply,
+      sources: mergeUniqueSources(grounded.sources, livePrep.liveSources),
     };
   }
 
@@ -360,9 +445,29 @@ Mark requiresApproval=true if a step drafts external communications or modifies 
 }
 
 export const agentOS = new AutonomousAgentOS(
-  process.env.GEMINI_API_KEY || "",
+  getSanitizedGeminiApiKey(),
   (event) => {
     // Agent broadcast callback
     console.log("[AutonomousAgentOS]", event.type, event.job?.jobId);
   }
 );
+
+const userAgentOSCache = new Map<string, AutonomousAgentOS>();
+
+export function getAgentOSForUser(uid?: string): AutonomousAgentOS {
+  if (!uid) return agentOS;
+  const safeUid = sanitizeUidForStorage(uid);
+  let inst = userAgentOSCache.get(safeUid);
+  if (!inst) {
+    inst = new AutonomousAgentOS(
+      getSanitizedGeminiApiKey(),
+      (event) => {
+        console.log("[AutonomousAgentOS]", safeUid, event.type, event.job?.jobId);
+      },
+      PRIMARY_GEMINI_MODEL,
+      path.resolve("data", "users", safeUid, "agent_jobs.json")
+    );
+    userAgentOSCache.set(safeUid, inst);
+  }
+  return inst;
+}

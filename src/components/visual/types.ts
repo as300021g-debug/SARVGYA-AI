@@ -65,7 +65,14 @@ export interface ChartConfig {
 }
 
 // --- Railway Data Provider & Train Tracker Contracts ---
-export type TrainRunningStatus = "ON_TIME" | "DELAYED" | "ARRIVED" | "DEPARTED" | "SCHEDULED" | "UNKNOWN";
+export type TrainRunningStatus =
+  | "SCHEDULED_TIMETABLE"
+  | "ARRIVED"
+  | "DEPARTED"
+  | "SCHEDULED"
+  | "ON_TIME"
+  | "DELAYED"
+  | "UNKNOWN";
 
 export type StationStatus = "PASSED" | "CURRENT" | "NEXT" | "UPCOMING";
 
@@ -76,10 +83,10 @@ export interface TrainStation {
   distanceKm: number;
   scheduledArrival: string;
   scheduledDeparture: string;
-  actualArrival: string;
-  actualDeparture: string;
-  delayArrivalMinutes: number;
-  delayDepartureMinutes: number;
+  actualArrival: string | null;
+  actualDeparture: string | null;
+  delayArrivalMinutes: number | null;
+  delayDepartureMinutes: number | null;
   platform?: string;
   haltMinutes: number;
   status: StationStatus;
@@ -100,7 +107,8 @@ export interface TrainJourneyData {
   currentStation?: { code: string; name: string };
   nextStation?: { code: string; name: string; eta: string; distanceKm: number };
   status: TrainRunningStatus;
-  currentDelayMinutes: number;
+  currentDelayMinutes: number | null;
+  liveTrackingAvailable?: boolean;
   speedKmh: number;
   progressPercentage: number;
   currentLocation: {
@@ -111,12 +119,66 @@ export interface TrainJourneyData {
   };
   stations: TrainStation[];
   lastUpdated: string;
-  dataFreshness: "LIVE_CONFIRMED" | "INFERRED_TELEMETRY" | "SCHEDULED_RUN" | "SIMULATED_DEMO";
+  dataFreshness:
+    | "LIVE_CONFIRMED"
+    | "LIVE_GROUNDED"
+    | "INFERRED_TELEMETRY"
+    | "CALCULATED_ESTIMATE"
+    | "SCHEDULED_RUN"
+    | "CONFIGURATION_REQUIRED"
+    | "SIMULATED_DEMO";
   providerAttribution: string;
+  webHeadlines?: string[];
+  webSources?: Array<{ title: string; uri: string }>;
+  webGroundedAt?: string;
+  webRunningSummary?: string;
+  reportedStation?: string;
+  officialPortals?: Array<{ name: string; url: string; purpose: string }>;
+}
+
+export interface PnrStatusResult {
+  success: boolean;
+  configured: boolean;
+  pnr: string;
+  status:
+    | "LIVE_CONFIRMED"
+    | "CONFIGURATION_REQUIRED"
+    | "PLACEHOLDER_VALUE"
+    | "INVALID_CONFIGURATION"
+    | "INVALID_PNR"
+    | "ERROR";
+  dataFreshness:
+    | "LIVE_CONFIRMED"
+    | "CONFIGURATION_REQUIRED"
+    | "PLACEHOLDER_VALUE"
+    | "INVALID_CONFIGURATION"
+    | "UNAVAILABLE";
+  livePnrAvailable: boolean;
+  trainNumber?: string;
+  trainName?: string;
+  journeyDate?: string;
+  boardingStation?: string;
+  destinationStation?: string;
+  travelClass?: string;
+  chartStatus?: string;
+  passengers?: Array<{
+    passengerIndex: number;
+    bookingStatus: string;
+    currentStatus: string;
+    coach?: string;
+    berth?: string;
+  }>;
+  providerAttribution: string;
+  requiredCredentials?: string[];
+  placeholderVars?: string[];
+  invalidVars?: string[];
+  officialPortals?: Array<{ name: string; url: string; purpose: string }>;
+  error?: string;
+  checkedAt: string;
 }
 
 export interface RailwayDataProvider {
-  getTrainStatus(trainQuery: string, journeyDate?: string): Promise<TrainJourneyData>;
+  getTrainStatus(trainQuery: string, journeyDate?: string): Promise<TrainJourneyData | null>;
   searchTrains(query: string): Promise<Array<{ trainNumber: string; trainName: string }>>;
 }
 

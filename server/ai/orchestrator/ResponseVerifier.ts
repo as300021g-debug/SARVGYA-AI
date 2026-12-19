@@ -42,7 +42,7 @@ export class ResponseVerifier {
     // 2. Verified Claims Extraction
     if (toolOutputs && toolOutputs.length > 0) {
       for (const t of toolOutputs) {
-        if (t?.verifiedScheduleSource) {
+        if (t?.verifiedScheduleSource && !t?.sandboxMode && t?.liveAvailability !== false) {
           verifiedClaims.push(`Schedule verified via ${t.verifiedScheduleSource}`);
         }
         if (t?.sources?.length) {

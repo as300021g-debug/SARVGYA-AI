@@ -1,1 +1,113 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #020617;
+    color: #f1f5f9;
+  }
+
+  :root,
+  :root[data-accent="cyan"] {
+    --sarvagya-accent: #06b6d4;
+    --sarvagya-accent-soft: rgba(6, 182, 212, 0.16);
+    --sarvagya-accent-ring: rgba(6, 182, 212, 0.45);
+  }
+
+  :root[data-accent="indigo"] {
+    --sarvagya-accent: #6366f1;
+    --sarvagya-accent-soft: rgba(99, 102, 241, 0.16);
+    --sarvagya-accent-ring: rgba(99, 102, 241, 0.45);
+  }
+
+  :root[data-accent="emerald"] {
+    --sarvagya-accent: #10b981;
+    --sarvagya-accent-soft: rgba(16, 185, 129, 0.16);
+    --sarvagya-accent-ring: rgba(16, 185, 129, 0.45);
+  }
+
+  :root[data-accent="amber"] {
+    --sarvagya-accent: #f59e0b;
+    --sarvagya-accent-soft: rgba(245, 158, 11, 0.16);
+    --sarvagya-accent-ring: rgba(245, 158, 11, 0.45);
+  }
+
+  :root[data-accent="rose"] {
+    --sarvagya-accent: #f43f5e;
+    --sarvagya-accent-soft: rgba(244, 63, 94, 0.16);
+    --sarvagya-accent-ring: rgba(244, 63, 94, 0.45);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--sarvagya-accent-ring);
+    outline-offset: 1px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  html.a11y-font-large {
+    font-size: 17.5px;
+  }
+
+  html.a11y-font-xl {
+    font-size: 19px;
+  }
+
+  html.a11y-high-contrast {
+    filter: contrast(1.12);
+  }
+
+  html.a11y-reduced-motion *,
+  html.a11y-reduced-motion *::before,
+  html.a11y-reduced-motion *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean custom scrollbars */
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.38);
+}

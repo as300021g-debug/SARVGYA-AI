@@ -5,6 +5,7 @@
 
 import fs from "fs";
 import path from "path";
+import { sanitizeUidForStorage } from "../../services/systemStateStore.ts";
 
 export interface ApprovalRequest {
   approvalId: string;
@@ -37,11 +38,43 @@ export class ApprovalManager {
   private auditLogs: AuditRecord[] = [];
   private dataDir = path.resolve("data");
   private auditPath: string;
+  private approvalsPath: string;
 
-  constructor() {
+  constructor(customDataDir?: string) {
+    if (customDataDir) {
+      this.dataDir = path.resolve(customDataDir);
+    }
     if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true });
     this.auditPath = path.join(this.dataDir, "sarvagya_audit_log.json");
+    this.approvalsPath = path.join(this.dataDir, "sarvagya_approvals.json");
+    this.loadApprovals();
     this.loadLogs();
+  }
+
+  private loadApprovals(): void {
+    if (!fs.existsSync(this.approvalsPath)) return;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.approvalsPath, "utf-8"));
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item.approvalId === "string") {
+            this.approvals.set(item.approvalId, item);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[ApprovalManager] Failed to read approvals store:", err);
+    }
+  }
+
+  private saveApprovals(): void {
+    try {
+      const tmpPath = `${this.approvalsPath}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(Array.from(this.approvals.values()), null, 2));
+      fs.renameSync(tmpPath, this.approvalsPath);
+    } catch (err) {
+      console.warn("[ApprovalManager] Failed to write approvals store:", err);
+    }
   }
 
   private loadLogs(): void {
@@ -70,6 +103,7 @@ export class ApprovalManager {
       createdAt: new Date().toISOString(),
     };
     this.approvals.set(approvalId, req);
+    this.saveApprovals();
 
     this.logAction({
       initiator: data.requestedBy,
@@ -99,6 +133,7 @@ export class ApprovalManager {
     req.status = approved ? "APPROVED" : "REJECTED";
     req.resolvedAt = new Date().toISOString();
     req.resolvedBy = authorizedBy;
+    this.saveApprovals();
 
     this.logAction({
       initiator: authorizedBy,
@@ -130,3 +165,16 @@ export class ApprovalManager {
 }
 
 export const approvalManager = new ApprovalManager();
+
+const userApprovalManagerCache = new Map<string, ApprovalManager>();
+
+export function getApprovalManagerForUser(uid?: string): ApprovalManager {
+  if (!uid) return approvalManager;
+  const safeUid = sanitizeUidForStorage(uid);
+  let mgr = userApprovalManagerCache.get(safeUid);
+  if (!mgr) {
+    mgr = new ApprovalManager(path.resolve("data", "users", safeUid));
+    userApprovalManagerCache.set(safeUid, mgr);
+  }
+  return mgr;
+}

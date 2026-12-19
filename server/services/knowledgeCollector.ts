@@ -8,6 +8,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as crypto from "crypto";
+import { stripHtml } from "./telemetryFetcher.js";
 
 export interface KnowledgeArticle {
   id: string; // SHA-256 hash
@@ -44,6 +45,31 @@ const RSS_FEEDS: Array<{ url: string; source: string; category: KnowledgeArticle
     category: "world",
   },
   {
+    url: "https://feeds.bbci.co.uk/news/technology/rss.xml",
+    source: "BBC Technology",
+    category: "ai",
+  },
+  {
+    url: "https://feeds.bbci.co.uk/news/business/rss.xml",
+    source: "BBC Business",
+    category: "market",
+  },
+  {
+    url: "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+    source: "BBC Science",
+    category: "science",
+  },
+  {
+    url: "https://feeds.npr.org/1001/rss.xml",
+    source: "NPR News",
+    category: "world",
+  },
+  {
+    url: "https://techcrunch.com/feed/",
+    source: "TechCrunch",
+    category: "ai",
+  },
+  {
     url: "https://www.nasa.gov/news-release/feed/",
     source: "NASA Space Telemetry",
     category: "science",
@@ -67,12 +93,16 @@ export class KnowledgeCollectorService {
   private constructor() {
     this.ensureDataDir();
     this.loadFromDisk();
-    // Initial poll
-    this.pollAllFeeds().catch((err) => console.warn("[KnowledgeCollector] Initial poll note:", err?.message));
-    // Start continuous interval
-    this.timer = setInterval(() => {
-      this.pollAllFeeds().catch((err) => console.warn("[KnowledgeCollector] Interval poll note:", err?.message));
-    }, this.pollIntervalMs);
+    const inNodeTest = Boolean(process.env.NODE_TEST_CONTEXT) || process.env.DISABLE_BACKGROUND_POLLING === "true";
+    if (!inNodeTest) {
+      // Initial poll
+      this.pollAllFeeds().catch((err) => console.warn("[KnowledgeCollector] Initial poll note:", err?.message));
+      // Start continuous interval (unreffed so background interval never blocks clean shutdown)
+      this.timer = setInterval(() => {
+        this.pollAllFeeds().catch((err) => console.warn("[KnowledgeCollector] Interval poll note:", err?.message));
+      }, this.pollIntervalMs);
+      this.timer.unref?.();
+    }
   }
 
   public static getInstance(): KnowledgeCollectorService {
@@ -100,7 +130,11 @@ export class KnowledgeCollectorService {
         if (Array.isArray(list)) {
           for (const item of list) {
             if (item && item.id) {
-              this.articles.set(item.id, item);
+              this.articles.set(item.id, {
+                ...item,
+                title: stripHtml(item.title || ""),
+                summary: stripHtml(item.summary || "").slice(0, 300).trim(),
+              });
             }
           }
         }
@@ -134,7 +168,7 @@ export class KnowledgeCollectorService {
 
       // Extract title
       const titleMatch = /<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i.exec(itemContent);
-      const title = titleMatch ? titleMatch[1].replace(/<\/?[^>]+(>|$)/g, "").trim() : "";
+      const title = titleMatch ? stripHtml(titleMatch[1]) : "";
 
       // Extract link
       const linkMatch = /<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i.exec(itemContent);
@@ -147,7 +181,7 @@ export class KnowledgeCollectorService {
       // Extract description
       const descMatch = /<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i.exec(itemContent);
       const summary = descMatch
-        ? descMatch[1].replace(/<\/?[^>]+(>|$)/g, "").slice(0, 300).trim()
+        ? stripHtml(descMatch[1]).slice(0, 300).trim()
         : "";
 
       if (title && (link || title.length > 10)) {
@@ -176,9 +210,10 @@ export class KnowledgeCollectorService {
     try {
       await Promise.allSettled(
         RSS_FEEDS.map(async (feed) => {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 6000);
+          timeout.unref?.();
           try {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 6000);
             const res = await fetch(feed.url, {
               signal: controller.signal,
               headers: {
@@ -186,22 +221,21 @@ export class KnowledgeCollectorService {
                 Accept: "application/rss+xml, application/xml, text/xml, */*",
               },
             });
-            clearTimeout(timeout);
 
             if (res.ok) {
               const xml = await res.text();
               const parsed = this.parseRssXml(xml, feed.source, feed.category);
-              let newCount = 0;
               for (const item of parsed) {
                 if (!this.articles.has(item.id)) {
                   this.articles.set(item.id, item);
                   this.isDirty = true;
-                  newCount++;
                 }
               }
             }
           } catch (err: any) {
             // Silently handle transient network dropouts with backoff
+          } finally {
+            clearTimeout(timeout);
           }
         })
       );

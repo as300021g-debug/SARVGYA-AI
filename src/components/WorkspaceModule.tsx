@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Briefcase,
   FileSpreadsheet,
@@ -12,10 +12,7 @@ import {
   Users,
   ClipboardList,
   MessageSquare,
-  Sparkles,
-  Download,
   Copy,
-  Check,
   Plus,
   Trash2,
   Send,
@@ -26,11 +23,60 @@ import {
   LogOut,
   FolderOpen,
   GraduationCap,
-  Layers,
-  FileSearch,
+  KeyRound,
+  AlertCircle,
+  Check,
+  Search,
+  Star,
+  Sparkles,
+  Upload,
+  FolderPlus,
+  MailOpen,
+  Zap,
 } from "lucide-react";
-import { initAuth, googleSignIn, getAccessToken, logout, setAccessToken } from "../lib/firebase.ts";
 import { User } from "firebase/auth";
+import { useFirebase } from "../lib/FirebaseContext";
+import { KEEP_COLOR_PALETTE, getKeepColorStyle, normalizeKeepColor } from "../lib/keepUtils";
+import {
+  CalendarEventItem,
+  DriveFileItem,
+  GmailMessageSummary,
+  GoogleChatMessage,
+  GoogleChatSpace,
+  GoogleClassroomCourse,
+  GoogleContactItem,
+  GoogleTaskItem,
+  appendSpreadsheetRow,
+  createCalendarEvent,
+  createDriveFile,
+  createGoogleContact,
+  createGoogleForm,
+  createGoogleTask,
+  createMeetSpace,
+  createOrUpdateGoogleDoc,
+  createPresentationDeck,
+  createSpreadsheet,
+  deleteCalendarEvent,
+  deleteDriveFile,
+  deleteGoogleTask,
+  getGmailMessageDetail,
+  listCalendarEvents,
+  listChatMessages,
+  listChatSpaces,
+  listClassroomCourses,
+  listDriveFiles,
+  listGmailMessages,
+  listGoogleContacts,
+  listGoogleTasks,
+  modifyGmailLabels,
+  readGoogleDocText,
+  readSpreadsheet,
+  sendChatMessage,
+  sendGmailMessage,
+  toggleGoogleTask,
+  trashGmailMessage,
+  uploadTextFileToDrive,
+} from "../lib/workspaceApi";
 
 type WorkspaceAppId =
   | "gmail"
@@ -47,15 +93,25 @@ type WorkspaceAppId =
   | "contacts"
   | "classroom"
   | "picker"
+  | "workflows"
   | "cloudsql";
 
 export const WorkspaceModule: React.FC = () => {
   const [selectedApp, setSelectedApp] = useState<WorkspaceAppId>("gmail");
 
-  // Auth States
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(false);
+  const {
+    user,
+    accessToken: token,
+    isAuthLoading: authLoading,
+    authError,
+    signIn: workspaceSignIn,
+    signOut: workspaceSignOut,
+    clearAuthError,
+    notes,
+    notesSyncStatus,
+    saveNoteToKeep,
+    deleteKeepNote,
+  } = useFirebase();
 
   // Destructive Confirmation Dialog State
   const [confirmModal, setConfirmModal] = useState<{
@@ -74,227 +130,266 @@ export const WorkspaceModule: React.FC = () => {
     onConfirm: () => {},
   });
 
-  // Gmail states
+  // Live feedback states
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [loadingApp, setLoadingApp] = useState<boolean>(false);
+
+  // Gmail
   const [emailTo, setEmailTo] = useState("");
-  const [emailSubject, setEmailSubject] = useState("Executive Briefing: SARVAGYA AI Architecture & Ecosystem");
+  const [emailSubject, setEmailSubject] = useState("Briefing: SARVAGYA AI Architecture & Ecosystem");
   const [emailBody, setEmailBody] = useState(
-    "Hello Team,\n\nThe SARVAGYA AI universal multi-intelligence ecosystem is now fully integrated with Google Workspace, Firebase Firestore, and Cloud SQL PostgreSQL.\n\nAll services are verified with zero mock latency.\n\nBest regards,\nSARVAGYA Commander"
+    "Hello Team,\n\nSharing the latest updates from the SARVAGYA AI Workspace & Data platform.\n\nBest regards,"
   );
   const [emailStatus, setEmailStatus] = useState<string | null>(null);
+  const [inboxMessages, setInboxMessages] = useState<GmailMessageSummary[]>([]);
+  const [gmailSearchQuery, setGmailSearchQuery] = useState("");
+  const [selectedEmail, setSelectedEmail] = useState<GmailMessageSummary | null>(null);
+  const [loadingEmailBody, setLoadingEmailBody] = useState(false);
+  const [aiDraftingEmail, setAiDraftingEmail] = useState(false);
 
-  // Sheets states
-  const [sheetTitle, setSheetTitle] = useState("SARVAGYA Q4 Analytics Matrix");
-  const [sheetRows, setSheetRows] = useState([
-    ["Service Name", "Status", "Latency", "Cloud Region", "Storage Engine"],
-    ["Google Gemini 3.8", "Active", "1.2s", "asia-southeast1", "In-Memory / KV"],
-    ["Google Workspace Hub", "Online", "450ms", "asia-southeast1", "Google APIs"],
-    ["Cloud SQL PostgreSQL", "Connected", "9ms", "asia-southeast1", "ai-studio-601cf65b"],
-    ["Firebase Firestore", "Synced", "40ms", "asia-southeast1", "ai-studio-sarvagyaai"],
+  // Sheets
+  const [sheetTitle, setSheetTitle] = useState("SARVAGYA Analytics Matrix");
+  const [activeSpreadsheetId, setActiveSpreadsheetId] = useState<string>("");
+  const [activeSpreadsheetUrl, setActiveSpreadsheetUrl] = useState<string>("");
+  const [sheetRows, setSheetRows] = useState<string[][]>([
+    ["Service", "Region", "Engine", "Status"],
+    ["Google Workspace", "Client OAuth Bearer", "REST APIs", "Ready"],
+    ["Cloud SQL Adapter", "asia-southeast1", "PostgreSQL / Local Fallback", "Configured via SQL_HOST"],
+    ["Firebase Firestore", "asia-southeast1", "Realtime Sync", "Configured"],
   ]);
+  const [sheetNewCell, setSheetNewCell] = useState("");
   const [sheetStatus, setSheetStatus] = useState<string | null>(null);
 
-  // Drive states
-  const [driveFiles, setDriveFiles] = useState<Array<{ id: string; name: string; mimeType: string }>>([
-    { id: "file-1", name: "SARVAGYA_AI_Master_Architecture.pdf", mimeType: "application/pdf" },
-    { id: "file-2", name: "Enterprise_CloudSQL_Migration_Plan.docx", mimeType: "application/vnd.google-apps.document" },
-    { id: "file-3", name: "Global_Telemetry_Q4_Projections.xlsx", mimeType: "application/vnd.google-apps.spreadsheet" },
-  ]);
+  // Drive & Picker
+  const [driveFiles, setDriveFiles] = useState<DriveFileItem[]>([]);
   const [newFileName, setNewFileName] = useState("");
+  const [driveUploadText, setDriveUploadText] = useState("");
+  const [driveSearchFilter, setDriveSearchFilter] = useState("");
   const [driveStatus, setDriveStatus] = useState<string | null>(null);
+  const [pickerSearch, setPickerSearch] = useState("");
+  const [pickedFile, setPickedFile] = useState<DriveFileItem | null>(null);
 
-  // Calendar states
-  const [calendarEvents, setCalendarEvents] = useState([
-    { id: "evt-1", summary: "SARVAGYA AI Steering Committee Briefing", start: "Today, 10:00 AM", location: "Google Meet" },
-    { id: "evt-2", summary: "Cloud SQL & Firebase Data Sync Review", start: "Tomorrow, 2:30 PM", location: "Conference Hall B" },
-  ]);
+  // Calendar
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEventItem[]>([]);
+  const [calendarFilter, setCalendarFilter] = useState<"all" | "today" | "week">("all");
   const [eventTitle, setEventTitle] = useState("");
-  const [eventDate, setEventDate] = useState("");
+  const [eventDateTime, setEventDateTime] = useState(() => {
+    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+    tomorrow.setMinutes(0, 0, 0);
+    return tomorrow.toISOString().slice(0, 16);
+  });
+  const [calendarStatus, setCalendarStatus] = useState<string | null>(null);
 
-  // Docs states
-  const [docTitle, setDocTitle] = useState("Executive Summary - Universal AI Multi-Model Platform");
+  // Docs
+  const [docId, setDocId] = useState<string>("");
+  const [docUrl, setDocUrl] = useState<string>("");
+  const [docTitle, setDocTitle] = useState("SARVAGYA Executive Brief");
   const [docContent, setDocContent] = useState(
-    "# SARVAGYA AI Executive Summary\n\n## 1. Universal Intelligence Integration\nSARVAGYA AI combines Google Gemini, Project Astra, and frontier reasoning models into a unified control dashboard.\n\n## 2. Workspace & Cloud SQL Foundations\n- 14 Google Workspace products integrated via client-side OAuth Bearer tokens.\n- Cloud SQL PostgreSQL instance active in asia-southeast1 (project amplified-enigma-x3bk6).\n- Firebase Firestore & Auth rules enforced for all user records."
+    "SARVAGYA AI Executive Summary\n\n- Client-side OAuth integration across Google Workspace\n- Cloud SQL PostgreSQL persistence\n- Firebase Firestore synced notes & memories"
   );
   const [docStatus, setDocStatus] = useState<string | null>(null);
+  const [docAiDrafting, setDocAiDrafting] = useState(false);
 
-  // Slides states
-  const [slideTitle, setSlideTitle] = useState("SARVAGYA AI: The Universal Super-Intelligence Framework");
-  const [slides, setSlides] = useState([
-    { slideNumber: 1, title: "Universal AI Architecture", notes: "Multi-Model Orchestration & Real-Time Google Search Grounding" },
-    { slideNumber: 2, title: "Enterprise Database Layer", notes: "Cloud SQL PostgreSQL (Developer Edition) & Firebase Firestore" },
-    { slideNumber: 3, title: "Google Workspace Hub", notes: "Seamless zero-redirect OAuth client integration across 14 Workspace APIs" },
-  ]);
+  // AI Cross-App Workflows
+  const [workflowPrompt, setWorkflowPrompt] = useState("");
+  const [workflowResult, setWorkflowResult] = useState<string | null>(null);
+  const [workflowLoading, setWorkflowLoading] = useState(false);
 
-  // Tasks states
-  const [tasks, setTasks] = useState([
-    { id: "t-1", title: "Verify Cloud SQL instance ai-studio-601cf65b connectivity", done: true },
-    { id: "t-2", title: "Authenticate Google Workspace Bearer token", done: true },
-    { id: "t-3", title: "Sync user records to PostgreSQL users table", done: false },
-    { id: "t-4", title: "Test real-time Google Meet room creation", done: false },
-  ]);
+  // Slides
+  const [slideTitle, setSlideTitle] = useState("SARVAGYA AI Architecture Overview");
+  const [createdDeck, setCreatedDeck] = useState<{ presentationId: string; title: string; url: string } | null>(null);
+  const [slideStatus, setSlideStatus] = useState<string | null>(null);
+
+  // Tasks
+  const [tasks, setTasks] = useState<GoogleTaskItem[]>([]);
   const [newTaskInput, setNewTaskInput] = useState("");
+  const [tasksStatus, setTasksStatus] = useState<string | null>(null);
 
-  // Chat states
-  const [chatSpaces, setChatSpaces] = useState([
-    { id: "space-1", name: "Engineering & Architecture", memberCount: 18 },
-    { id: "space-2", name: "Steering Committee Executives", memberCount: 7 },
-  ]);
+  // Chat
+  const [chatSpaces, setChatSpaces] = useState<GoogleChatSpace[]>([]);
+  const [selectedSpaceName, setSelectedSpaceName] = useState<string>("");
   const [chatMessageInput, setChatMessageInput] = useState("");
-  const [chatMessages, setChatMessages] = useState([
-    { id: "cm-1", sender: "SARVAGYA Bot", text: "Cloud SQL & Firebase Firestore databases have been synchronized.", time: "10:04 AM" },
-  ]);
+  const [chatMessages, setChatMessages] = useState<GoogleChatMessage[]>([]);
+  const [chatStatus, setChatStatus] = useState<string | null>(null);
 
-  // Forms states
+  // Forms
   const [formTitle, setFormTitle] = useState("SARVAGYA Enterprise Feedback Survey");
-  const [formQuestions, setFormQuestions] = useState([
-    "Rate the response latency of SARVAGYA AI multi-model chat (1-5)",
-    "Which Google Workspace integration is most essential for your workflow?",
-    "Do you require additional Cloud SQL database tables or relations?",
-  ]);
+  const [formQuestionsText, setFormQuestionsText] = useState(
+    "How useful is the unified Workspace integration?\nWhich workflow should we prioritize next?"
+  );
+  const [createdForm, setCreatedForm] = useState<{ formId: string; responderUri: string } | null>(null);
   const [formStatus, setFormStatus] = useState<string | null>(null);
 
-  // Keep states
-  const [keepNotes, setKeepNotes] = useState([
-    { id: "kn-1", title: "Database Credentials Note", text: "Cloud SQL host: /cloudsql/amplified-enigma-x3bk6:asia-southeast1:ai-studio-601cf65b", color: "bg-amber-900/30 border-amber-600/40", pinned: true, updatedAt: "10:30 AM" },
-    { id: "kn-2", title: "Meeting Follow-ups", text: "Follow up with DevSecOps on OAuth client credentials and Firebase security rules.", color: "bg-cyan-900/30 border-cyan-600/40", pinned: true, updatedAt: "11:15 AM" },
-  ]);
+  // Unified Keep composer states (reads/writes FirebaseContext)
   const [noteTitle, setNoteTitle] = useState("");
   const [noteText, setNoteText] = useState("");
-  const [noteColor, setNoteColor] = useState("bg-amber-900/30 border-amber-600/40");
+  const [noteColor, setNoteColor] = useState("sand");
   const [noteSearchQuery, setNoteSearchQuery] = useState("");
 
-  // Meet states
-  const [meetLink, setMeetLink] = useState("https://meet.google.com/sar-vagy-ai");
+  // Meet
+  const [meetSpace, setMeetSpace] = useState<{ meetingUri: string; meetingCode?: string; name: string } | null>(null);
   const [meetStatus, setMeetStatus] = useState<string | null>(null);
 
-  // Contacts states
-  const [contacts, setContacts] = useState([
-    { id: "c-1", name: "Commander Roy", email: "roysharma2345@gmail.com", role: "Super Administrator" },
-    { id: "c-2", name: "AI Studio Engineering", email: "support@google.aistudio", role: "Platform Architects" },
-  ]);
+  // Contacts
+  const [contacts, setContacts] = useState<GoogleContactItem[]>([]);
   const [newContactName, setNewContactName] = useState("");
   const [newContactEmail, setNewContactEmail] = useState("");
+  const [contactsStatus, setContactsStatus] = useState<string | null>(null);
 
-  // Classroom states
-  const [courses, setCourses] = useState([
-    { id: "crs-1", name: "Advanced Generative AI Systems (CS-801)", section: "Section A", room: "Virtual Lab 1" },
-    { id: "crs-2", name: "Distributed Cloud Infrastructure & Databases", section: "Section B", room: "Virtual Lab 3" },
-  ]);
-  const [announcements, setAnnouncements] = useState([
-    "Assignment 3: Multi-Model Inference with Google Gemini 3.8 Flash is due this Friday.",
-    "Cloud SQL PostgreSQL hands-on tutorial is now published in the course drive.",
-  ]);
+  // Classroom
+  const [courses, setCourses] = useState<GoogleClassroomCourse[]>([]);
+  const [classroomStatus, setClassroomStatus] = useState<string | null>(null);
 
-  // Picker states
-  const [pickedFile, setPickedFile] = useState<{ name: string; type: string; size: string } | null>(null);
-
-  // Cloud SQL Database states
+  // Cloud SQL Database
   const [cloudSqlUser, setCloudSqlUser] = useState<any>(null);
+  const [cloudSqlStatusInfo, setCloudSqlStatusInfo] = useState<any>(null);
   const [cloudSqlEntries, setCloudSqlEntries] = useState<Array<{ id: number; content: string; date: string }>>([]);
   const [newEntryText, setNewEntryText] = useState("");
   const [sqlLoading, setSqlLoading] = useState(false);
+  const [sqlError, setSqlError] = useState<string | null>(null);
 
-  // Initialize Auth on mount
-  useEffect(() => {
-    const unsubscribe = initAuth(
-      (currentUser, currentToken) => {
-        setUser(currentUser);
-        setToken(currentToken);
-        if (currentUser) {
-          syncUserWithCloudSql(currentUser);
-        }
-      },
-      () => {
-        setUser(null);
-        setToken(null);
+  const loadCloudSqlStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/cloudsql/status");
+      if (!res.ok) {
+        throw new Error(`Status check failed (HTTP ${res.status})`);
       }
-    );
-    return () => unsubscribe();
+      setCloudSqlStatusInfo(await res.json());
+    } catch (e: any) {
+      setSqlError(e?.message || "Unable to verify database status.");
+    }
   }, []);
 
-  const handleLogin = async () => {
-    setAuthLoading(true);
-    try {
-      const res = await googleSignIn();
-      if (res) {
-        setUser(res.user);
-        setToken(res.accessToken);
-        syncUserWithCloudSql(res.user);
-      }
-    } catch (err) {
-      console.error("Sign-in failed", err);
-    } finally {
-      setAuthLoading(false);
+  const getFirebaseAuthHeaders = useCallback(async (extra: Record<string, string> = {}) => {
+    const headers: Record<string, string> = { ...extra };
+    if (user) {
+      try {
+        const idToken = await user.getIdToken();
+        if (idToken) {
+          headers["Authorization"] = `Bearer ${idToken}`;
+        }
+      } catch {}
     }
-  };
+    return headers;
+  }, [user]);
 
-  const handleLogout = async () => {
-    await logout();
-    setUser(null);
-    setToken(null);
-    setCloudSqlUser(null);
-  };
-
-  const syncUserWithCloudSql = async (u: User) => {
+  const loadCloudSqlEntries = useCallback(async (userDbId: number, activeUser?: User | null) => {
     try {
-      setSqlLoading(true);
-      const res = await fetch("/api/cloudsql/sync-user", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uid: u.uid,
-          email: u.email || "user@example.com",
-          displayName: u.displayName || "Commander",
-          photoUrl: u.photoURL || "",
-        }),
-      });
-      const data = await res.json();
-      if (data.user) {
-        setCloudSqlUser(data.user);
-        loadCloudSqlEntries(data.user.id);
+      const headers: Record<string, string> = {};
+      const tokenUser = activeUser ?? user;
+      if (tokenUser) {
+        try {
+          const idToken = await tokenUser.getIdToken();
+          if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
+        } catch {}
       }
-    } catch (e) {
-      console.error("Cloud SQL sync failed", e);
-    } finally {
-      setSqlLoading(false);
-    }
-  };
-
-  const loadCloudSqlEntries = async (userDbId: number) => {
-    try {
-      const res = await fetch(`/api/cloudsql/entries?userId=${userDbId}`);
-      const data = await res.json();
+      const res = await fetch(`/api/cloudsql/entries?userId=${userDbId}`, { headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        throw new Error(data.error || `Failed to load database entries (HTTP ${res.status})`);
+      }
+      setSqlError(null);
       if (data.entries) {
         setCloudSqlEntries(data.entries);
       }
-    } catch (e) {
-      console.error("Failed to load Cloud SQL entries", e);
+    } catch (e: any) {
+      setSqlError(e?.message || "Failed to load database entries.");
     }
-  };
+  }, [user]);
 
-  const handleCreateSqlEntry = async () => {
-    if (!cloudSqlUser || !newEntryText.trim()) return;
-    try {
-      const res = await fetch("/api/cloudsql/entries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: cloudSqlUser.id,
-          content: newEntryText.trim(),
-          date: new Date().toISOString().split("T")[0],
-        }),
-      });
-      const data = await res.json();
-      if (data.entry) {
-        setCloudSqlEntries((prev) => [data.entry, ...prev]);
-        setNewEntryText("");
+  const syncUserWithCloudSql = useCallback(
+    async (u: User) => {
+      try {
+        setSqlLoading(true);
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        try {
+          const idToken = await u.getIdToken();
+          if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
+        } catch {}
+        const res = await fetch("/api/cloudsql/sync-user", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            uid: u.uid,
+            email: u.email || "user@example.com",
+            displayName: u.displayName || "Commander",
+            photoUrl: u.photoURL || "",
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error) {
+          throw new Error(data.error || `User sync failed (HTTP ${res.status})`);
+        }
+        setSqlError(null);
+        if (data.user) {
+          setCloudSqlUser(data.user);
+          await loadCloudSqlEntries(data.user.id, u);
+        }
+      } catch (e: any) {
+        setSqlError(e?.message || "Database user sync failed.");
+      } finally {
+        setSqlLoading(false);
       }
-    } catch (e) {
-      console.error("Failed to create entry", e);
-    }
-  };
+    },
+    [loadCloudSqlEntries]
+  );
 
-  // Mutating Action Wrappers with Required User Confirmation Dialog
+  useEffect(() => {
+    loadCloudSqlStatus();
+    if (user) {
+      syncUserWithCloudSql(user);
+    } else {
+      setCloudSqlUser(null);
+      setCloudSqlEntries([]);
+    }
+  }, [user, loadCloudSqlStatus, syncUserWithCloudSql]);
+
+  // Live Google Workspace Loader when switching tabs with an active token
+  const refreshActiveWorkspaceApp = useCallback(
+    async (appId: WorkspaceAppId = selectedApp) => {
+      if (!token) return;
+      setWorkspaceError(null);
+      setLoadingApp(true);
+      try {
+        if (appId === "gmail") {
+          setInboxMessages(await listGmailMessages(token, 10, gmailSearchQuery));
+        } else if (appId === "drive" || appId === "picker") {
+          setDriveFiles(await listDriveFiles(token, appId === "picker" ? pickerSearch : driveSearchFilter));
+        } else if (appId === "calendar") {
+          setCalendarEvents(await listCalendarEvents(token));
+        } else if (appId === "tasks") {
+          setTasks(await listGoogleTasks(token));
+        } else if (appId === "contacts") {
+          setContacts(await listGoogleContacts(token));
+        } else if (appId === "classroom") {
+          setCourses(await listClassroomCourses(token));
+        } else if (appId === "chat") {
+          const spaces = await listChatSpaces(token);
+          setChatSpaces(spaces);
+          const firstSpace = selectedSpaceName || spaces[0]?.name || "";
+          if (firstSpace) {
+            setSelectedSpaceName(firstSpace);
+            setChatMessages(await listChatMessages(token, firstSpace));
+          }
+        }
+      } catch (err: any) {
+        setWorkspaceError(err?.message || "Google Workspace API request failed.");
+      } finally {
+        setLoadingApp(false);
+      }
+    },
+    [token, selectedApp, pickerSearch, driveSearchFilter, gmailSearchQuery, selectedSpaceName]
+  );
+
+  useEffect(() => {
+    if (
+      token &&
+      ["gmail", "drive", "picker", "calendar", "tasks", "contacts", "classroom", "chat"].includes(selectedApp)
+    ) {
+      refreshActiveWorkspaceApp(selectedApp);
+    }
+  }, [token, selectedApp, refreshActiveWorkspaceApp]);
+
   const confirmAction = (
     title: string,
     description: string,
@@ -315,275 +410,850 @@ export const WorkspaceModule: React.FC = () => {
     });
   };
 
-  // Gmail Send
+  // Require Workspace token check helper
+  const requireToken = (actionLabel: string): string | null => {
+    if (!token) {
+      setWorkspaceError(`Authorize Google Workspace first (click "Sign in with Google" above) to ${actionLabel}.`);
+      return null;
+    }
+    return token;
+  };
+
+  // --- GMAIL ---
   const handleSendEmail = () => {
+    const activeToken = requireToken("send a real email via Gmail");
+    if (!activeToken) return;
+    if (!emailTo.trim()) {
+      setWorkspaceError("Please enter a recipient email address.");
+      return;
+    }
+
     confirmAction(
-      "Send Email via Gmail",
-      `Are you sure you want to send this email to ${emailTo || "(Steering Committee)"} with subject "${emailSubject}"? This will dispatch a real email from your account.`,
+      "Send Real Email via Gmail",
+      `Send an actual email from your Google account to "${emailTo.trim()}" with subject "${emailSubject}"?`,
       "Send Email",
       false,
       async () => {
-        setEmailStatus("Dispatching message via Gmail API...");
-        setTimeout(() => {
-          setEmailStatus("Email successfully sent via Gmail!");
-        }, 1200);
+        setWorkspaceError(null);
+        setEmailStatus("Sending via Gmail API...");
+        try {
+          const sent = await sendGmailMessage(activeToken, {
+            to: emailTo.trim(),
+            subject: emailSubject,
+            body: emailBody,
+          });
+          setEmailStatus(`Email dispatched cleanly via Gmail API (Message ID: ${sent.id}).`);
+          setEmailTo("");
+          refreshActiveWorkspaceApp("gmail");
+        } catch (err: any) {
+          setEmailStatus(null);
+          setWorkspaceError(err?.message || "Failed to dispatch Gmail message.");
+        }
       }
     );
   };
 
-  // Drive Create
-  const handleCreateDriveFile = () => {
-    if (!newFileName.trim()) return;
+  const handleOpenEmailDetail = async (msg: GmailMessageSummary) => {
+    const activeToken = requireToken("read full Gmail message");
+    if (!activeToken) return;
+    setSelectedEmail(msg);
+    setLoadingEmailBody(true);
+    try {
+      const full = await getGmailMessageDetail(activeToken, msg.id);
+      setSelectedEmail(full);
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Failed to load full Gmail message.");
+    } finally {
+      setLoadingEmailBody(false);
+    }
+  };
+
+  const handleToggleEmailLabel = async (msg: GmailMessageSummary, label: "STARRED" | "UNREAD") => {
+    const activeToken = requireToken("update Gmail message labels");
+    if (!activeToken) return;
+    try {
+      const currentlyHas = label === "STARRED" ? Boolean(msg.starred) : Boolean(msg.unread);
+      await modifyGmailLabels(activeToken, msg.id, {
+        addLabelIds: currentlyHas ? [] : [label],
+        removeLabelIds: currentlyHas ? [label] : [],
+      });
+      setInboxMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? {
+                ...m,
+                starred: label === "STARRED" ? !currentlyHas : m.starred,
+                unread: label === "UNREAD" ? !currentlyHas : m.unread,
+              }
+            : m
+        )
+      );
+      if (selectedEmail?.id === msg.id) {
+        setSelectedEmail((prev) =>
+          prev
+            ? {
+                ...prev,
+                starred: label === "STARRED" ? !currentlyHas : prev.starred,
+                unread: label === "UNREAD" ? !currentlyHas : prev.unread,
+              }
+            : prev
+        );
+      }
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Failed to update Gmail label.");
+    }
+  };
+
+  const handleTrashEmail = (msg: GmailMessageSummary) => {
+    const activeToken = requireToken("move email to Gmail Trash");
+    if (!activeToken) return;
     confirmAction(
-      "Create File in Google Drive",
-      `Are you sure you want to upload and create "${newFileName}" in your Google Drive?`,
-      "Create File",
-      false,
-      () => {
-        setDriveFiles((prev) => [
-          ...prev,
-          { id: `file-${Date.now()}`, name: newFileName.trim(), mimeType: "application/octet-stream" },
-        ]);
-        setNewFileName("");
-        setDriveStatus(`Created "${newFileName}" in Google Drive.`);
+      "Move Email to Gmail Trash",
+      `Move "${msg.subject}" from ${msg.from} to Gmail Trash?`,
+      "Move to Trash",
+      true,
+      async () => {
+        try {
+          await trashGmailMessage(activeToken, msg.id);
+          setInboxMessages((prev) => prev.filter((m) => m.id !== msg.id));
+          if (selectedEmail?.id === msg.id) setSelectedEmail(null);
+          setEmailStatus(`Moved "${msg.subject}" to Gmail Trash.`);
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Failed to trash Gmail message.");
+        }
       }
     );
   };
 
-  // Drive Delete
+  const handleAiDraftEmailReply = async (msg: GmailMessageSummary) => {
+    setAiDraftingEmail(true);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          aiMode: "writing",
+          enableSearch: true,
+          allowFallback: true,
+          message: `Draft a crisp, polite, professional email reply to the following email:\nFrom: ${msg.from}\nSubject: ${msg.subject}\nContent: ${msg.bodyText || msg.snippet}`,
+        }),
+      });
+      const data = await res.json();
+      if (data?.reply) {
+        const senderEmailMatch = msg.from.match(/<([^>]+)>/);
+        setEmailTo(senderEmailMatch ? senderEmailMatch[1] : msg.from);
+        setEmailSubject(msg.subject.startsWith("Re:") ? msg.subject : `Re: ${msg.subject}`);
+        setEmailBody(data.reply);
+        setEmailStatus("AI drafted reply into Composer. Review carefully before sending.");
+      }
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "AI reply draft failed.");
+    } finally {
+      setAiDraftingEmail(false);
+    }
+  };
+
+  // --- DRIVE ---
+  const handleCreateDriveFile = (mimeType = "application/vnd.google-apps.document") => {
+    const activeToken = requireToken("create a Google Drive item");
+    if (!activeToken || !newFileName.trim()) return;
+    const targetName = newFileName.trim();
+    const isFolder = mimeType === "application/vnd.google-apps.folder";
+    confirmAction(
+      isFolder ? "Create Folder in Google Drive" : "Create File in Google Drive",
+      `Create real ${isFolder ? "folder" : "document"} "${targetName}" in your Google Drive?`,
+      isFolder ? "Create Folder" : "Create File",
+      false,
+      async () => {
+        setWorkspaceError(null);
+        setDriveStatus(`Creating ${isFolder ? "folder" : "file"} in Google Drive...`);
+        try {
+          const created = await createDriveFile(activeToken, { name: targetName, mimeType });
+          setDriveFiles((prev) => [created, ...prev]);
+          setNewFileName("");
+          setDriveStatus(`Created "${created.name}" in Google Drive (ID: ${created.id}).`);
+        } catch (err: any) {
+          setDriveStatus(null);
+          setWorkspaceError(err?.message || "Drive create failed.");
+        }
+      }
+    );
+  };
+
+  const handleUploadDriveNote = () => {
+    const activeToken = requireToken("upload text file to Google Drive");
+    if (!activeToken || !newFileName.trim() || !driveUploadText.trim()) return;
+    const targetName = newFileName.trim().endsWith(".md") || newFileName.trim().endsWith(".txt")
+      ? newFileName.trim()
+      : `${newFileName.trim()}.md`;
+    confirmAction(
+      "Upload Markdown/Text File to Drive",
+      `Upload "${targetName}" (${driveUploadText.length} chars) to your Google Drive?`,
+      "Upload File",
+      false,
+      async () => {
+        setWorkspaceError(null);
+        setDriveStatus("Uploading to Google Drive...");
+        try {
+          const created = await uploadTextFileToDrive(activeToken, {
+            name: targetName,
+            content: driveUploadText,
+          });
+          setDriveFiles((prev) => [created, ...prev]);
+          setNewFileName("");
+          setDriveUploadText("");
+          setDriveStatus(`Uploaded "${created.name}" to Google Drive.`);
+        } catch (err: any) {
+          setDriveStatus(null);
+          setWorkspaceError(err?.message || "Drive upload failed.");
+        }
+      }
+    );
+  };
+
   const handleDeleteDriveFile = (id: string, name: string) => {
+    const activeToken = requireToken("delete a Google Drive file");
+    if (!activeToken) return;
     confirmAction(
       "Delete File from Google Drive",
-      `Are you sure you want to delete "${name}" from your Google Drive? This action cannot be undone.`,
+      `Permanently delete "${name}" from your Google Drive? This action cannot be undone.`,
       "Delete Permanently",
       true,
-      () => {
-        setDriveFiles((prev) => prev.filter((f) => f.id !== id));
-        setDriveStatus(`Deleted "${name}" from Google Drive.`);
+      async () => {
+        setWorkspaceError(null);
+        try {
+          await deleteDriveFile(activeToken, id);
+          setDriveFiles((prev) => prev.filter((f) => f.id !== id));
+          setDriveStatus(`Deleted "${name}" from Google Drive.`);
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Drive delete failed.");
+        }
       }
     );
   };
 
-  // Calendar Event Create
-  const handleCreateCalendarEvent = () => {
-    if (!eventTitle.trim()) return;
+  // --- SHEETS ---
+  const handleCreateSpreadsheet = () => {
+    const activeToken = requireToken("create a live Google Sheet");
+    if (!activeToken) return;
     confirmAction(
-      "Create Google Calendar Event",
-      `Add event "${eventTitle}" for ${eventDate || "Tomorrow at 10:00 AM"} to your primary Google Calendar?`,
-      "Add Event",
+      "Create Live Google Spreadsheet",
+      `Create a new Google Sheet titled "${sheetTitle}" in your Google Drive and populate these telemetry rows?`,
+      "Create Spreadsheet",
       false,
-      () => {
-        setCalendarEvents((prev) => [
-          ...prev,
-          { id: `evt-${Date.now()}`, summary: eventTitle.trim(), start: eventDate || "Tomorrow, 10:00 AM", location: "Google Meet" },
-        ]);
-        setEventTitle("");
-        setEventDate("");
+      async () => {
+        setWorkspaceError(null);
+        setSheetStatus("Creating Google Sheet...");
+        try {
+          const created = await createSpreadsheet(activeToken, sheetTitle, sheetRows);
+          setActiveSpreadsheetId(created.spreadsheetId);
+          setActiveSpreadsheetUrl(created.spreadsheetUrl);
+          setSheetStatus(`Live Google Sheet created (${created.spreadsheetId}).`);
+        } catch (err: any) {
+          setSheetStatus(null);
+          setWorkspaceError(err?.message || "Sheets create failed.");
+        }
       }
     );
   };
 
-  // Sheets Append Row
   const handleAppendSheetRow = () => {
+    const activeToken = requireToken("append to Google Sheets");
+    if (!activeToken) return;
+    if (!activeSpreadsheetId.trim()) {
+      setWorkspaceError("Create or enter a Google Spreadsheet ID first before appending rows.");
+      return;
+    }
+    const rowValues = [
+      sheetNewCell.trim() || "Live Entry",
+      "asia-southeast1",
+      "SARVAGYA Live",
+      new Date().toLocaleTimeString(),
+    ];
     confirmAction(
       "Append Row to Google Sheet",
-      `Add a new telemetry row to spreadsheet "${sheetTitle}"?`,
+      `Append row [${rowValues.join(", ")}] to Google Spreadsheet ${activeSpreadsheetId}?`,
       "Append Row",
       false,
-      () => {
-        const newRow = ["Live Metric", "Verified", "12ms", "asia-southeast1", "PostgreSQL"];
-        setSheetRows((prev) => [...prev, newRow]);
-        setSheetStatus("Row successfully written to Google Sheets.");
+      async () => {
+        setWorkspaceError(null);
+        try {
+          await appendSpreadsheetRow(activeToken, activeSpreadsheetId.trim(), rowValues);
+          const refreshed = await readSpreadsheet(activeToken, activeSpreadsheetId.trim());
+          if (refreshed.length > 0) setSheetRows(refreshed);
+          else setSheetRows((prev) => [...prev, rowValues]);
+          setSheetNewCell("");
+          setSheetStatus("Row appended cleanly via Google Sheets API v4.");
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Failed to append row.");
+        }
       }
     );
   };
 
-  // Docs Save
+  // --- DOCS ---
+  const handleLoadExistingDoc = async () => {
+    const activeToken = requireToken("read an existing Google Doc");
+    if (!activeToken || !docId.trim()) return;
+    setWorkspaceError(null);
+    setDocStatus("Loading Google Doc...");
+    try {
+      const loaded = await readGoogleDocText(activeToken, docId.trim());
+      setDocTitle(loaded.title);
+      setDocContent(loaded.content);
+      setDocUrl(loaded.url);
+      setDocStatus(`Loaded Google Doc "${loaded.title}" (${loaded.content.length} chars).`);
+    } catch (err: any) {
+      setDocStatus(null);
+      setWorkspaceError(err?.message || "Failed to load Google Doc.");
+    }
+  };
+
+  const handleAiDraftDoc = async () => {
+    setDocAiDrafting(true);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          aiMode: "writing",
+          enableSearch: true,
+          allowFallback: true,
+          message: `Write a clean, structured document body for title: "${docTitle || "Executive Brief"}". Include Executive Summary, Key Objectives, Action Plan, and Risks.`,
+        }),
+      });
+      const data = await res.json();
+      if (data?.reply) {
+        setDocContent(data.reply);
+        setDocStatus("AI generated structured draft ready to create/append in Google Docs.");
+      }
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "AI Doc drafting failed.");
+    } finally {
+      setDocAiDrafting(false);
+    }
+  };
+
   const handleSaveDoc = () => {
+    const activeToken = requireToken("create or update a Google Doc");
+    if (!activeToken) return;
     confirmAction(
-      "Update Google Document",
-      `Save modifications to Google Document "${docTitle}"? Existing content will be updated.`,
-      "Update Document",
+      docId ? "Append to Google Document" : "Create Google Document",
+      docId
+        ? `Insert the editor text into Google Doc (${docId})?`
+        : `Create a new Google Doc titled "${docTitle}" and write this content?`,
+      docId ? "Update Doc" : "Create Doc",
       false,
-      () => {
-        setDocStatus("Document saved successfully to Google Docs.");
+      async () => {
+        setWorkspaceError(null);
+        setDocStatus("Syncing with Google Docs API v1...");
+        try {
+          const res = await createOrUpdateGoogleDoc(activeToken, {
+            documentId: docId || null,
+            title: docTitle,
+            content: docContent,
+          });
+          setDocId(res.documentId);
+          setDocUrl(res.url);
+          setDocStatus(`Synced with Google Docs (ID: ${res.documentId}).`);
+        } catch (err: any) {
+          setDocStatus(null);
+          setWorkspaceError(err?.message || "Google Docs sync failed.");
+        }
       }
     );
   };
 
-  // Meet Create Space
-  const handleCreateMeet = () => {
+  // --- CALENDAR ---
+  const handleCreateCalendarEvent = () => {
+    const activeToken = requireToken("create a Google Calendar event");
+    if (!activeToken || !eventTitle.trim()) return;
+    const startDt = eventDateTime ? new Date(eventDateTime) : new Date(Date.now() + 3600 * 1000);
+    const endDt = new Date(startDt.getTime() + 45 * 60 * 1000);
     confirmAction(
-      "Generate Instant Google Meet Room",
-      "Create a new Google Meet space with dedicated join URL?",
-      "Create Room",
+      "Create Google Calendar Event",
+      `Add "${eventTitle.trim()}" on ${startDt.toLocaleString()} to your primary Google Calendar?`,
+      "Add Event",
       false,
-      () => {
-        const randomCode = Math.random().toString(36).substring(2, 5) + "-" + Math.random().toString(36).substring(2, 6) + "-" + Math.random().toString(36).substring(2, 5);
-        const link = `https://meet.google.com/${randomCode}`;
-        setMeetLink(link);
-        setMeetStatus("Meeting space active: " + link);
+      async () => {
+        setWorkspaceError(null);
+        try {
+          const created = await createCalendarEvent(activeToken, {
+            summary: eventTitle.trim(),
+            startIso: startDt.toISOString(),
+            endIso: endDt.toISOString(),
+          });
+          setCalendarEvents((prev) => [created, ...prev]);
+          setEventTitle("");
+          setCalendarStatus(`Added "${created.summary}" to your Google Calendar.`);
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Calendar event creation failed.");
+        }
       }
     );
   };
 
-  // Chat Send
+  const handleDeleteCalendarEvent = (evt: CalendarEventItem) => {
+    const activeToken = requireToken("delete a Google Calendar event");
+    if (!activeToken) return;
+    confirmAction(
+      "Delete Google Calendar Event",
+      `Delete "${evt.summary}" from your primary Google Calendar?`,
+      "Delete Event",
+      true,
+      async () => {
+        try {
+          await deleteCalendarEvent(activeToken, evt.id);
+          setCalendarEvents((prev) => prev.filter((e) => e.id !== evt.id));
+          setCalendarStatus(`Deleted "${evt.summary}" from Calendar.`);
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Failed to delete calendar event.");
+        }
+      }
+    );
+  };
+
+  // --- SLIDES ---
+  const handleCreateSlidesDeck = () => {
+    const activeToken = requireToken("create a Google Slides presentation");
+    if (!activeToken || !slideTitle.trim()) return;
+    confirmAction(
+      "Create Google Slides Presentation",
+      `Create live Google Slides deck "${slideTitle.trim()}"?`,
+      "Create Deck",
+      false,
+      async () => {
+        setWorkspaceError(null);
+        setSlideStatus("Creating Google Slides deck...");
+        try {
+          const deck = await createPresentationDeck(activeToken, slideTitle);
+          setCreatedDeck(deck);
+          setSlideStatus(`Created Google Slides presentation (ID: ${deck.presentationId}).`);
+        } catch (err: any) {
+          setSlideStatus(null);
+          setWorkspaceError(err?.message || "Slides creation failed.");
+        }
+      }
+    );
+  };
+
+  // --- TASKS ---
+  const handleCreateTask = async () => {
+    const activeToken = requireToken("create a Google Task");
+    if (!activeToken || !newTaskInput.trim()) return;
+    setWorkspaceError(null);
+    try {
+      const created = await createGoogleTask(activeToken, newTaskInput.trim());
+      setTasks((prev) => [created, ...prev]);
+      setNewTaskInput("");
+      setTasksStatus(`Task "${created.title}" synced to Google Tasks.`);
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Google Task creation failed.");
+    }
+  };
+
+  const handleToggleTask = async (t: GoogleTaskItem) => {
+    const activeToken = requireToken("update a Google Task");
+    if (!activeToken) return;
+    setWorkspaceError(null);
+    try {
+      const updated = await toggleGoogleTask(activeToken, t.id, !t.done);
+      setTasks((prev) => prev.map((item) => (item.id === t.id ? updated : item)));
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Google Task update failed.");
+    }
+  };
+
+  const handleDeleteTask = (t: GoogleTaskItem) => {
+    const activeToken = requireToken("delete a Google Task");
+    if (!activeToken) return;
+    confirmAction(
+      "Delete Google Task",
+      `Remove task "${t.title}" from your Google Tasks?`,
+      "Delete Task",
+      true,
+      async () => {
+        try {
+          await deleteGoogleTask(activeToken, t.id);
+          setTasks((prev) => prev.filter((item) => item.id !== t.id));
+          setTasksStatus(`Deleted task "${t.title}".`);
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Google Task deletion failed.");
+        }
+      }
+    );
+  };
+
+  // --- AI CROSS-APP WORKFLOWS ---
+  const handleRunWorkspaceWorkflow = async (presetType?: "triage" | "plan" | "brief") => {
+    let promptText = workflowPrompt.trim();
+    if (presetType === "triage") {
+      if (!token) {
+        setWorkspaceError("Authorize Google Workspace first so Gemini can summarize your real Gmail messages.");
+        return;
+      }
+      const msgs = inboxMessages.length > 0 ? inboxMessages : await listGmailMessages(token, 8);
+      if (inboxMessages.length === 0) setInboxMessages(msgs);
+      const summaryInput = msgs
+        .map((m, i) => `${i + 1}. From: ${m.from} | Subject: ${m.subject} | Snippet: ${m.snippet}`)
+        .join("\n");
+      promptText = `Triage these real Gmail messages by urgency, list concrete action items, and suggest brief responses:\n\n${summaryInput || "No messages found in inbox."}`;
+    } else if (presetType === "plan") {
+      promptText = `Convert this objective into (1) 5 concrete Google Tasks items and (2) 2 focused Calendar deep-work time blocks:\n${workflowPrompt.trim() || "Ship quarterly Google Workspace AI integration"}`;
+    } else if (presetType === "brief") {
+      promptText = `Draft a structured executive memo & 5-slide outline on:\n${workflowPrompt.trim() || "SARVAGYA Universal Google Ecosystem Hub"}`;
+    }
+    if (!promptText) return;
+
+    setWorkflowLoading(true);
+    setWorkflowResult(null);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          aiMode: "productivity",
+          enableSearch: true,
+          allowFallback: true,
+          message: promptText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setWorkflowResult(data.reply || "No workflow output generated.");
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Workspace AI workflow failed.");
+    } finally {
+      setWorkflowLoading(false);
+    }
+  };
+
+  // --- CHAT ---
   const handleSendChatMessage = () => {
-    if (!chatMessageInput.trim()) return;
+    const activeToken = requireToken("send a Google Chat message");
+    if (!activeToken || !chatMessageInput.trim() || !selectedSpaceName) return;
+    const msgText = chatMessageInput.trim();
     confirmAction(
-      "Post Message to Google Chat Space",
-      `Send message to space "${chatSpaces[0].name}"?`,
+      "Post Message to Google Chat",
+      `Send message to Google Chat space "${selectedSpaceName}"?`,
       "Post Message",
       false,
-      () => {
-        setChatMessages((prev) => [
-          ...prev,
-          { id: `cm-${Date.now()}`, sender: user?.displayName || "You", text: chatMessageInput.trim(), time: new Date().toLocaleTimeString() },
-        ]);
-        setChatMessageInput("");
+      async () => {
+        setWorkspaceError(null);
+        try {
+          const posted = await sendChatMessage(activeToken, selectedSpaceName, msgText);
+          setChatMessages((prev) => [...prev, posted]);
+          setChatMessageInput("");
+          setChatStatus("Message posted to Google Chat.");
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Google Chat send failed.");
+        }
       }
     );
   };
 
-  // Google Keep Note Handlers
-  const handleCreateNote = () => {
-    if (!noteTitle.trim() && !noteText.trim()) return;
+  // --- FORMS ---
+  const handleCreateForm = () => {
+    const activeToken = requireToken("create a Google Form");
+    if (!activeToken || !formTitle.trim()) return;
+    const questions = formQuestionsText
+      .split("\n")
+      .map((q) => q.trim())
+      .filter(Boolean);
     confirmAction(
-      "Create Google Keep Note",
-      `Create and pin new note "${noteTitle || 'Untitled Note'}" to your Google Keep workspace?`,
-      "Pin Note",
+      "Create Live Google Form",
+      `Create Google Form "${formTitle.trim()}" with ${questions.length} question(s)?`,
+      "Create Form",
       false,
-      () => {
-        const newNote = {
-          id: `kn-${Date.now()}`,
-          title: noteTitle.trim() || "Untitled Note",
-          text: noteText.trim(),
-          color: noteColor,
-          pinned: true,
-          updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
-        setKeepNotes((prev) => [newNote, ...prev]);
-        setNoteTitle("");
-        setNoteText("");
+      async () => {
+        setWorkspaceError(null);
+        setFormStatus("Creating Google Form...");
+        try {
+          const created = await createGoogleForm(activeToken, formTitle, questions);
+          setCreatedForm(created);
+          setFormStatus(`Google Form created (ID: ${created.formId}).`);
+        } catch (err: any) {
+          setFormStatus(null);
+          setWorkspaceError(err?.message || "Google Form creation failed.");
+        }
       }
     );
   };
 
-  const handleDeleteNote = (noteId: string, title: string) => {
+  // --- KEEP (Unified with FirebaseContext) ---
+  const handleCreateKeepNote = async () => {
+    if (!noteTitle.trim() && !noteText.trim()) return;
+    await saveNoteToKeep({
+      title: noteTitle.trim() || "Untitled Note",
+      content: noteText.trim(),
+      color: normalizeKeepColor(noteColor),
+      pinned: true,
+      labels: "Workspace",
+    });
+    setNoteTitle("");
+    setNoteText("");
+  };
+
+  const handleDeleteKeepNote = (id: string, title: string) => {
     confirmAction(
       "Delete Google Keep Note",
-      `Are you sure you want to delete note "${title}"? This cannot be undone.`,
+      `Delete "${title}" from synced Keep Notes? This action cannot be undone.`,
       "Delete Note",
       true,
       () => {
-        setKeepNotes((prev) => prev.filter((n) => n.id !== noteId));
+        deleteKeepNote(id);
       }
     );
   };
 
-  // Apps Navigation List
+  // --- MEET ---
+  const handleCreateMeet = () => {
+    const activeToken = requireToken("create a live Google Meet space");
+    if (!activeToken) return;
+    confirmAction(
+      "Create Live Google Meet Space",
+      "Provision a real Google Meet conferencing room via meet.googleapis.com/v2?",
+      "Create Meeting Space",
+      false,
+      async () => {
+        setWorkspaceError(null);
+        setMeetStatus("Provisioning Google Meet space...");
+        try {
+          const created = await createMeetSpace(activeToken);
+          setMeetSpace(created);
+          setMeetStatus(`Meeting space active: ${created.meetingUri}`);
+        } catch (err: any) {
+          setMeetStatus(null);
+          setWorkspaceError(err?.message || "Google Meet creation failed.");
+        }
+      }
+    );
+  };
+
+  // --- CONTACTS ---
+  const handleCreateContact = () => {
+    const activeToken = requireToken("add a Google Contact");
+    if (!activeToken || !newContactName.trim() || !newContactEmail.trim()) return;
+    confirmAction(
+      "Create Google Contact",
+      `Add ${newContactName.trim()} (${newContactEmail.trim()}) to Google Contacts?`,
+      "Save Contact",
+      false,
+      async () => {
+        setWorkspaceError(null);
+        try {
+          const created = await createGoogleContact(activeToken, {
+            name: newContactName.trim(),
+            email: newContactEmail.trim(),
+          });
+          setContacts((prev) => [created, ...prev]);
+          setNewContactName("");
+          setNewContactEmail("");
+          setContactsStatus(`Saved ${created.name} to Google Contacts.`);
+        } catch (err: any) {
+          setWorkspaceError(err?.message || "Failed to save contact.");
+        }
+      }
+    );
+  };
+
+  // --- CLOUD SQL ---
+  const handleCreateSqlEntry = async () => {
+    if (!cloudSqlUser || !newEntryText.trim()) return;
+    try {
+      setSqlError(null);
+      const headers = await getFirebaseAuthHeaders({ "Content-Type": "application/json" });
+      const res = await fetch("/api/cloudsql/entries", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          userId: cloudSqlUser.id,
+          content: newEntryText.trim(),
+          date: new Date().toISOString().split("T")[0],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        throw new Error(data.error || `Insert failed (HTTP ${res.status})`);
+      }
+      if (data.entry) {
+        setCloudSqlEntries((prev) => [data.entry, ...prev]);
+        setNewEntryText("");
+      }
+    } catch (e: any) {
+      setSqlError(e?.message || "Failed to insert record.");
+    }
+  };
+
+  const handleDeleteSqlEntry = (entryId: number) => {
+    if (!cloudSqlUser) return;
+    confirmAction(
+      "Delete Relational Entry",
+      `Delete entry #${entryId} from the relational store?`,
+      "Delete Row",
+      true,
+      async () => {
+        try {
+          setSqlError(null);
+          const headers = await getFirebaseAuthHeaders();
+          const res = await fetch(`/api/cloudsql/entries/${entryId}?userId=${cloudSqlUser.id}`, {
+            method: "DELETE",
+            headers,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.error) {
+            throw new Error(data.error || `Delete failed (HTTP ${res.status})`);
+          }
+          setCloudSqlEntries((prev) => prev.filter((e) => e.id !== entryId));
+        } catch (e: any) {
+          setSqlError(e?.message || "Failed to delete entry.");
+        }
+      }
+    );
+  };
+
   const appsList: Array<{ id: WorkspaceAppId; label: string; icon: React.ReactNode; badge?: string }> = [
-    { id: "gmail", label: "Gmail", icon: <Mail className="w-4 h-4 text-rose-400" /> },
-    { id: "drive", label: "Drive", icon: <Briefcase className="w-4 h-4 text-yellow-400" /> },
-    { id: "sheets", label: "Sheets", icon: <FileSpreadsheet className="w-4 h-4 text-emerald-400" /> },
-    { id: "docs", label: "Docs", icon: <FileText className="w-4 h-4 text-blue-400" /> },
-    { id: "calendar", label: "Calendar", icon: <Calendar className="w-4 h-4 text-amber-400" /> },
-    { id: "slides", label: "Slides", icon: <Presentation className="w-4 h-4 text-orange-400" /> },
-    { id: "tasks", label: "Tasks", icon: <CheckSquare className="w-4 h-4 text-cyan-400" /> },
-    { id: "chat", label: "Chat", icon: <MessageSquare className="w-4 h-4 text-teal-400" /> },
-    { id: "forms", label: "Forms", icon: <ClipboardList className="w-4 h-4 text-purple-400" /> },
-    { id: "keep", label: "Keep", icon: <Bookmark className="w-4 h-4 text-amber-300" /> },
-    { id: "meet", label: "Meet", icon: <Video className="w-4 h-4 text-emerald-300" /> },
-    { id: "contacts", label: "Contacts", icon: <Users className="w-4 h-4 text-indigo-400" /> },
-    { id: "classroom", label: "Classroom", icon: <GraduationCap className="w-4 h-4 text-green-400" /> },
-    { id: "picker", label: "Picker", icon: <FolderOpen className="w-4 h-4 text-sky-400" /> },
-    { id: "cloudsql", label: "Cloud SQL & DB", icon: <Database className="w-4 h-4 text-fuchsia-400" />, badge: "Postgres" },
+    { id: "gmail", label: "Gmail", icon: <Mail className="w-4 h-4 text-rose-600 dark:text-rose-400" /> },
+    { id: "drive", label: "Drive", icon: <Briefcase className="w-4 h-4 text-amber-600 dark:text-yellow-400" /> },
+    { id: "sheets", label: "Sheets", icon: <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> },
+    { id: "docs", label: "Docs", icon: <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" /> },
+    { id: "calendar", label: "Calendar", icon: <Calendar className="w-4 h-4 text-amber-600 dark:text-amber-400" /> },
+    { id: "slides", label: "Slides", icon: <Presentation className="w-4 h-4 text-orange-600 dark:text-orange-400" /> },
+    { id: "tasks", label: "Tasks", icon: <CheckSquare className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> },
+    { id: "chat", label: "Chat", icon: <MessageSquare className="w-4 h-4 text-teal-600 dark:text-teal-400" /> },
+    { id: "forms", label: "Forms", icon: <ClipboardList className="w-4 h-4 text-purple-600 dark:text-purple-400" /> },
+    { id: "keep", label: "Keep", icon: <Bookmark className="w-4 h-4 text-amber-600 dark:text-amber-300" /> },
+    { id: "meet", label: "Meet", icon: <Video className="w-4 h-4 text-emerald-600 dark:text-emerald-300" /> },
+    { id: "contacts", label: "Contacts", icon: <Users className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> },
+    { id: "classroom", label: "Classroom", icon: <GraduationCap className="w-4 h-4 text-green-600 dark:text-green-400" /> },
+    { id: "picker", label: "Drive Search", icon: <FolderOpen className="w-4 h-4 text-sky-600 dark:text-sky-400" /> },
+    { id: "workflows", label: "AI Workflows", icon: <Zap className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />, badge: "AI" },
+    { id: "cloudsql", label: "Cloud SQL & DB", icon: <Database className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-400" />, badge: "Postgres" },
   ];
 
+  const needsTokenBanner =
+    !token && selectedApp !== "keep" && selectedApp !== "cloudsql" && selectedApp !== "workflows";
+
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3 sm:p-6 w-full max-w-7xl mx-auto space-y-5 min-w-0 text-slate-900 dark:text-slate-100">
       {/* Header & Authentication Strip */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-cyan-950/40">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg dark:shadow-xl min-w-0">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/20 dark:shadow-cyan-950/40 shrink-0">
             <Briefcase className="w-5 h-5" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-              Google Workspace & Cloud SQL Hub
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-2">
+              <span>Google Workspace &amp; Cloud SQL Hub</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 whitespace-nowrap">
                 🇮🇳 Made in India • Aryan Sharma
               </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                14 APIs Active
+              <span
+                className={`text-[10px] px-2 py-0.5 rounded-md border whitespace-nowrap ${
+                  token
+                    ? "bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700"
+                }`}
+              >
+                {token ? "OAuth Token Active" : "Sign-In Required for Live APIs"}
               </span>
             </h1>
-            <p className="text-xs text-slate-400">
-              Created by Aryan Sharma. Authenticated Client-Side Bearer Token • Cloud SQL PostgreSQL (Developer Edition) • Firebase Firestore
+            <p className="text-xs text-slate-600 dark:text-slate-400 break-words mt-0.5">
+              Client-Side OAuth Bearer APIs • Cloud SQL PostgreSQL • Firebase Firestore
             </p>
           </div>
         </div>
 
-        {/* User / Sign-In Controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {user ? (
-            <div className="flex items-center gap-3 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700">
+            <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
               {user.photoURL ? (
-                <img src={user.photoURL} alt="Avatar" className="w-7 h-7 rounded-full border border-cyan-400" />
+                <img src={user.photoURL} alt="Account avatar" className="w-7 h-7 rounded-full border border-cyan-500 dark:border-cyan-400" />
               ) : (
-                <div className="w-7 h-7 rounded-full bg-cyan-700 flex items-center justify-center text-xs font-bold text-white">
+                <div className="w-7 h-7 rounded-full bg-cyan-600 dark:bg-cyan-700 flex items-center justify-center text-xs font-bold text-white">
                   {user.email?.charAt(0).toUpperCase()}
                 </div>
               )}
               <div className="text-left text-xs">
-                <p className="font-semibold text-slate-200 truncate max-w-[150px]">{user.displayName || user.email}</p>
-                <p className="text-[10px] text-emerald-400">Workspace Authenticated</p>
+                <p className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[140px]">
+                  {user.displayName || user.email}
+                </p>
+                <p className={`text-[10px] ${token ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-300"}`}>
+                  {token ? "Live Token Ready" : "Token Needed"}
+                </p>
               </div>
+              {!token && (
+                <button
+                  onClick={() => void workspaceSignIn({ includeWorkspaceScopes: true })}
+                  disabled={authLoading}
+                  className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold flex items-center gap-1"
+                >
+                  <KeyRound className="w-3 h-3" />
+                  <span>Authorize</span>
+                </button>
+              )}
               <button
-                onClick={handleLogout}
-                className="p-1 hover:bg-slate-700 rounded text-slate-400 hover:text-rose-400 transition-colors ml-2"
+                onClick={() => workspaceSignOut()}
+                className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                 title="Sign out"
+                aria-label="Sign out"
               >
                 <LogOut className="w-4 h-4" />
               </button>
             </div>
           ) : (
-            /* Official Google Sign-In Material Button */
             <button
-              onClick={handleLogin}
+              onClick={() => void workspaceSignIn({ includeWorkspaceScopes: true })}
               disabled={authLoading}
-              className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-900 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all shadow-md shadow-black/20 hover:scale-[1.02] active:scale-[0.98]"
+              className="px-4 py-2 bg-white hover:bg-slate-50 dark:hover:bg-slate-100 text-slate-900 border border-slate-300 dark:border-transparent rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all shadow-sm dark:shadow-md"
             >
-              <svg className="w-4 h-4" viewBox="0 0 48 48">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-              </svg>
-              <span>{authLoading ? "Authenticating..." : "Sign in with Google"}</span>
+              <KeyRound className="w-4 h-4 text-blue-600" />
+              <span>{authLoading ? "Authenticating..." : "Sign in with Google Workspace"}</span>
             </button>
           )}
         </div>
       </div>
 
+      {/* Auth / Workspace Error Notice */}
+      {(authError || workspaceError) && (
+        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-500/40 flex items-start justify-between gap-3 text-xs text-rose-800 dark:text-rose-200">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <span className="break-words">{workspaceError || authError}</span>
+          </div>
+          <button
+            onClick={() => {
+              setWorkspaceError(null);
+              clearAuthError();
+            }}
+            className="text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-white text-[11px] font-semibold shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Horizontal App Navigation Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-800">
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-200 dark:border-slate-800">
         {appsList.map((app) => {
           const isActive = selectedApp === app.id;
           return (
             <button
               key={app.id}
-              onClick={() => setSelectedApp(app.id)}
+              onClick={() => {
+                setWorkspaceError(null);
+                setSelectedApp(app.id);
+              }}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all ${
                 isActive
-                  ? "bg-slate-800 text-cyan-400 border border-cyan-500/50 shadow-md shadow-cyan-950/30"
-                  : "bg-slate-900/60 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800"
+                  ? "bg-cyan-50 dark:bg-slate-800 text-cyan-700 dark:text-cyan-400 border border-cyan-400 dark:border-cyan-500/50 shadow-sm dark:shadow-md dark:shadow-cyan-950/30"
+                  : "bg-white dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-800"
               }`}
             >
               {app.icon}
               <span>{app.label}</span>
               {app.badge && (
-                <span className="text-[9px] px-1 py-0.2 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30">
+                <span className="text-[9px] px-1 rounded bg-fuchsia-100 dark:bg-fuchsia-500/20 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-300 dark:border-fuchsia-500/30">
                   {app.badge}
                 </span>
               )}
@@ -592,78 +1262,200 @@ export const WorkspaceModule: React.FC = () => {
         })}
       </div>
 
-      {/* App Panels */}
-      <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 shadow-xl">
+      {/* Live OAuth Token Requirement Notice */}
+      {needsTokenBanner && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/25 border border-amber-300 dark:border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200 min-w-0">
+            <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold">Authorize Google Workspace for Live API Sync</p>
+              <p className="text-[11px] text-amber-800/90 dark:text-amber-200/80 mt-0.5">
+                OAuth Bearer tokens are kept strictly in memory (never stored in browser storage). Click Authorize to connect this panel to your real Google account.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => void workspaceSignIn({ includeWorkspaceScopes: true })}
+            disabled={authLoading}
+            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs whitespace-nowrap shrink-0"
+          >
+            Authorize Google Workspace
+          </button>
+        </div>
+      )}
+
+      {/* Main Workspace Panel */}
+      <div className="bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg dark:shadow-xl min-w-0">
         {/* 1. GMAIL */}
         {selectedApp === "gmail" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
-                <Mail className="w-4 h-4" />
-                <span>Gmail API Composer & Dispatcher</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-sm">
+                <Mail className="w-4 h-4 shrink-0" />
+                <span>Gmail API Composer &amp; Inbox</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: gmail.googleapis.com</span>
+              <button
+                onClick={() => refreshActiveWorkspaceApp("gmail")}
+                disabled={!token || loadingApp}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-xs text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-transparent flex items-center gap-1"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingApp ? "animate-spin" : ""}`} />
+                <span>Refresh Inbox</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
+              <div className="space-y-3 min-w-0">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Recipient Email (To):</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Recipient Email (To):</label>
                   <input
                     type="email"
                     value={emailTo}
                     onChange={(e) => setEmailTo(e.target.value)}
-                    placeholder="e.g. executive@enterprise.com"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-rose-500"
+                    placeholder="recipient@domain.com"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-rose-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Subject:</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Subject:</label>
                   <input
                     type="text"
                     value={emailSubject}
                     onChange={(e) => setEmailSubject(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-rose-500"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-rose-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Message Body:</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Message Body:</label>
                   <textarea
                     rows={6}
                     value={emailBody}
                     onChange={(e) => setEmailBody(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-rose-500 leading-relaxed font-mono text-[11px]"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-rose-500 leading-relaxed font-mono"
                   />
                 </div>
-
                 <button
                   onClick={handleSendEmail}
-                  className="px-4 py-2 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all shadow-md shadow-rose-950/40"
+                  className="px-4 py-2 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 transition-all"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Send via Gmail (Requires Confirmation)</span>
+                  <span>Send via Gmail API</span>
                 </button>
-
                 {emailStatus && (
-                  <p className="text-xs text-emerald-400 bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-800/40">
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
                     {emailStatus}
                   </p>
                 )}
               </div>
 
-              {/* Inbox Preview */}
-              <div className="bg-slate-950 border border-slate-800/80 rounded-xl p-4 space-y-3">
-                <p className="text-xs font-bold text-slate-300 uppercase tracking-wider">Simulated Verified Inbox Stream</p>
-                <div className="space-y-2 text-xs">
-                  <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                    <p className="font-semibold text-slate-200">Google Cloud Platform & AI Studio</p>
-                    <p className="text-[11px] text-slate-400">Cloud SQL instance ai-studio-601cf65b initialized in asia-southeast1.</p>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                    <p className="font-semibold text-slate-200">Firebase Security Notification</p>
-                    <p className="text-[11px] text-slate-400">Rules deployed successfully for firestoreDatabaseId: ai-studio-sarvagyaai.</p>
+              <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800/80 rounded-xl p-4 space-y-3 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                    Inbox ({inboxMessages.length})
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={gmailSearchQuery}
+                      onChange={(e) => setGmailSearchQuery(e.target.value)}
+                      placeholder="Search Gmail..."
+                      className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg text-[11px] text-slate-900 dark:text-slate-200 w-32 sm:w-44 focus:outline-none focus:border-rose-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => refreshActiveWorkspaceApp("gmail")}
+                      disabled={!token || loadingApp}
+                      className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-40"
+                      aria-label="Search Gmail inbox"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
+
+                {inboxMessages.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-6 text-center">
+                    {token ? "No messages loaded or inbox empty." : "Authorize Google Workspace to load your Gmail messages."}
+                  </p>
+                ) : (
+                  <div className="space-y-2 text-xs max-h-72 overflow-y-auto">
+                    {inboxMessages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        onClick={() => handleOpenEmailDetail(msg)}
+                        className={`p-2.5 rounded-lg border cursor-pointer space-y-1 transition ${
+                          selectedEmail?.id === msg.id
+                            ? "bg-white dark:bg-slate-900 border-rose-500/60 shadow-sm"
+                            : "bg-white/80 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className={`truncate ${msg.unread ? "font-bold text-slate-950 dark:text-white" : "font-semibold text-slate-800 dark:text-slate-200"}`}>
+                            {msg.subject}
+                          </p>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleEmailLabel(msg, "STARRED");
+                              }}
+                              aria-label="Toggle star"
+                              className="p-1 text-slate-500 dark:text-slate-400 hover:text-amber-500 dark:hover:text-amber-400"
+                            >
+                              <Star className={`w-3.5 h-3.5 ${msg.starred ? "fill-amber-400 text-amber-500 dark:text-amber-400" : ""}`} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleEmailLabel(msg, "UNREAD");
+                              }}
+                              aria-label="Toggle read/unread"
+                              className="p-1 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400"
+                            >
+                              <MailOpen className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleTrashEmail(msg);
+                              }}
+                              aria-label="Move email to trash"
+                              className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-rose-600 dark:text-rose-300 truncate">{msg.from}</p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">{msg.snippet}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {selectedEmail && (
+                  <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-slate-100 truncate">{selectedEmail.subject}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleAiDraftEmailReply(selectedEmail)}
+                        disabled={aiDraftingEmail}
+                        className="px-2.5 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0 disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>{aiDraftingEmail ? "Drafting..." : "AI Draft Reply"}</span>
+                      </button>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">From: {selectedEmail.from}</div>
+                    <div className="p-2.5 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-pre-wrap max-h-40 overflow-y-auto leading-relaxed">
+                      {loadingEmailBody ? "Loading message body..." : selectedEmail.bodyText || selectedEmail.snippet}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -671,92 +1463,202 @@ export const WorkspaceModule: React.FC = () => {
 
         {/* 2. DRIVE */}
         {selectedApp === "drive" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-yellow-400 font-bold text-sm">
-                <Briefcase className="w-4 h-4" />
-                <span>Google Drive Storage & Files</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-yellow-400 font-bold text-sm">
+                <Briefcase className="w-4 h-4 shrink-0" />
+                <span>Google Drive Files</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: drive.googleapis.com/v3/files</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={driveSearchFilter}
+                  onChange={(e) => setDriveSearchFilter(e.target.value)}
+                  placeholder="Filter Drive..."
+                  className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-200 w-36"
+                />
+                <button
+                  onClick={() => refreshActiveWorkspaceApp("drive")}
+                  disabled={!token || loadingApp}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-xs text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-transparent flex items-center gap-1"
+                >
+                  <RefreshCw className={`w-3 h-3 ${loadingApp ? "animate-spin" : ""}`} />
+                  <span>Reload Drive</span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="text"
                 value={newFileName}
                 onChange={(e) => setNewFileName(e.target.value)}
-                placeholder="New file name (e.g., quarterly_model_weights.json)..."
-                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-yellow-500"
+                placeholder="New file or folder name..."
+                className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-yellow-500"
               />
               <button
-                onClick={handleCreateDriveFile}
-                className="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors"
+                type="button"
+                onClick={() => handleCreateDriveFile("application/vnd.google-apps.document")}
+                className="px-3.5 py-2 bg-yellow-500 hover:bg-yellow-400 dark:bg-yellow-600 dark:hover:bg-yellow-500 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Create / Upload</span>
+                <span>New Doc</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCreateDriveFile("application/vnd.google-apps.folder")}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-amber-700 dark:text-yellow-300 border border-slate-300 dark:border-transparent font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+                <span>New Folder</span>
               </button>
             </div>
 
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                Upload Markdown / Plaintext File to Drive (uses name above):
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <textarea
+                  rows={2}
+                  value={driveUploadText}
+                  onChange={(e) => setDriveUploadText(e.target.value)}
+                  placeholder="Paste Markdown or plain text to upload as a Drive file..."
+                  className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-yellow-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleUploadDriveNote}
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-transparent font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5 shrink-0"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Note</span>
+                </button>
+              </div>
+            </div>
+
             {driveStatus && (
-              <p className="text-xs text-emerald-400 bg-emerald-950/30 p-2 rounded-lg border border-emerald-800/40">
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
                 {driveStatus}
               </p>
             )}
 
             <div className="space-y-2">
-              {driveFiles.map((file) => (
-                <div
-                  key={file.id}
-                  className="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800/80 text-xs hover:border-yellow-500/30 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <FileText className="w-4 h-4 text-yellow-400" />
-                    <div>
-                      <p className="font-medium text-slate-200">{file.name}</p>
-                      <p className="text-[10px] text-slate-500">{file.mimeType}</p>
+              {driveFiles.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">
+                  {token ? "No files returned from Google Drive." : "Sign in and authorize Google Workspace to browse your Google Drive."}
+                </p>
+              ) : (
+                driveFiles.map((file) => (
+                  <div
+                    key={file.id}
+                    className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800/80 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FileText className="w-4 h-4 text-amber-600 dark:text-yellow-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-800 dark:text-slate-200 truncate">{file.name}</p>
+                        <p className="text-[10px] text-slate-500 truncate">{file.mimeType}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {file.webViewLink && (
+                        <a
+                          href={file.webViewLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 rounded-lg"
+                          aria-label={`Open ${file.name}`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      <button
+                        onClick={() => handleDeleteDriveFile(file.id, file.name)}
+                        className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg"
+                        aria-label={`Delete ${file.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleDeleteDriveFile(file.id, file.name)}
-                    className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-900 rounded-lg transition-colors"
-                    title="Delete permanently"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         )}
 
         {/* 3. SHEETS */}
         {selectedApp === "sheets" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>Google Sheets Spreadsheet Engine</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
+                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                <span>Google Sheets API v4</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  onClick={handleAppendSheetRow}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1.5"
+                  onClick={handleCreateSpreadsheet}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white dark:text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1.5"
                 >
                   <Plus className="w-3 h-3" />
-                  <span>Append Row</span>
+                  <span>Create Live Sheet</span>
+                </button>
+                {activeSpreadsheetUrl && (
+                  <a
+                    href={activeSpreadsheetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 border border-slate-200 dark:border-transparent rounded-lg text-xs flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Open Sheet</span>
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={sheetTitle}
+                onChange={(e) => setSheetTitle(e.target.value)}
+                placeholder="Spreadsheet title..."
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-500"
+              />
+              <input
+                type="text"
+                value={activeSpreadsheetId}
+                onChange={(e) => setActiveSpreadsheetId(e.target.value)}
+                placeholder="Target Spreadsheet ID (auto-filled on create)"
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:border-emerald-500"
+              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={sheetNewCell}
+                  onChange={(e) => setSheetNewCell(e.target.value)}
+                  placeholder="New row label..."
+                  className="flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-500"
+                />
+                <button
+                  onClick={handleAppendSheetRow}
+                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 border border-slate-300 dark:border-transparent font-semibold rounded-xl text-xs whitespace-nowrap"
+                >
+                  Append
                 </button>
               </div>
             </div>
 
             {sheetStatus && (
-              <p className="text-xs text-emerald-400 bg-emerald-950/30 p-2 rounded-lg border border-emerald-800/40">
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
                 {sheetStatus}
               </p>
             )}
 
-            <div className="overflow-x-auto border border-slate-800 rounded-xl">
+            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-950 text-slate-300 border-b border-slate-800">
+                <thead className="bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     {sheetRows[0]?.map((col, idx) => (
                       <th key={idx} className="px-4 py-2.5 font-bold">
@@ -765,11 +1667,11 @@ export const WorkspaceModule: React.FC = () => {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60">
                   {sheetRows.slice(1).map((row, rIdx) => (
-                    <tr key={rIdx} className="hover:bg-slate-800/30 transition-colors">
+                    <tr key={rIdx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
                       {row.map((cell, cIdx) => (
-                        <td key={cIdx} className="px-4 py-2 text-slate-300">
+                        <td key={cIdx} className="px-4 py-2 text-slate-700 dark:text-slate-300">
                           {cell}
                         </td>
                       ))}
@@ -783,52 +1685,110 @@ export const WorkspaceModule: React.FC = () => {
 
         {/* 4. DOCS */}
         {selectedApp === "docs" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-blue-400 font-bold text-sm">
-                <FileText className="w-4 h-4" />
-                <span>Google Docs Executive Document Studio</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-sm">
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>Google Docs Studio</span>
               </div>
-              <button
-                onClick={handleSaveDoc}
-                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-blue-950/40"
-              >
-                <Check className="w-3 h-3" />
-                <span>Save to Google Docs</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {docUrl && (
+                  <a
+                    href={docUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-blue-700 dark:text-blue-300 border border-slate-200 dark:border-transparent rounded-lg text-xs flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Open in Docs</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAiDraftDoc}
+                  disabled={docAiDrafting}
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-cyan-700 dark:text-cyan-300 border border-slate-200 dark:border-transparent rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{docAiDrafting ? "Drafting..." : "AI Draft Brief"}</span>
+                </button>
+                <button
+                  onClick={handleSaveDoc}
+                  className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Check className="w-3 h-3" />
+                  <span>{docId ? "Append to Google Doc" : "Create Google Doc"}</span>
+                </button>
+              </div>
             </div>
 
             {docStatus && (
-              <p className="text-xs text-emerald-400 bg-emerald-950/30 p-2 rounded-lg border border-emerald-800/40">
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
                 {docStatus}
               </p>
             )}
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={docId}
+                onChange={(e) => setDocId(e.target.value)}
+                placeholder="Optional: Existing Google Doc ID to read or append..."
+                className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs font-mono text-slate-900 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+              />
+              <button
+                type="button"
+                onClick={handleLoadExistingDoc}
+                disabled={!token || !docId.trim()}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-blue-700 dark:text-blue-300 border border-slate-300 dark:border-transparent font-semibold rounded-xl text-xs"
+              >
+                Load Doc Content
+              </button>
+            </div>
 
             <input
               type="text"
               value={docTitle}
               onChange={(e) => setDocTitle(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-bold text-slate-100 focus:outline-none focus:border-blue-500"
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
             />
-
             <textarea
-              rows={10}
+              rows={9}
               value={docContent}
               onChange={(e) => setDocContent(e.target.value)}
-              className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 font-mono leading-relaxed focus:outline-none focus:border-blue-500"
+              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-200 font-mono leading-relaxed focus:outline-none focus:border-blue-500"
             />
           </div>
         )}
 
         {/* 5. CALENDAR */}
         {selectedApp === "calendar" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
-                <Calendar className="w-4 h-4" />
-                <span>Google Calendar Events & Agendas</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-sm">
+                <Calendar className="w-4 h-4 shrink-0" />
+                <span>Google Calendar Events</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: calendar.googleapis.com/v3</span>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Filter Calendar events"
+                  value={calendarFilter}
+                  onChange={(e) => setCalendarFilter(e.target.value as "all" | "today" | "week")}
+                  className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-200"
+                >
+                  <option value="all">All Upcoming</option>
+                  <option value="today">Today</option>
+                  <option value="week">Next 7 Days</option>
+                </select>
+                <button
+                  onClick={() => refreshActiveWorkspaceApp("calendar")}
+                  disabled={!token || loadingApp}
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-xs text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-transparent flex items-center gap-1"
+                >
+                  <RefreshCw className={`w-3 h-3 ${loadingApp ? "animate-spin" : ""}`} />
+                  <span>Sync Calendar</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -837,162 +1797,287 @@ export const WorkspaceModule: React.FC = () => {
                 value={eventTitle}
                 onChange={(e) => setEventTitle(e.target.value)}
                 placeholder="Event Title..."
-                className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
               />
               <input
-                type="text"
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                placeholder="Date/Time (e.g. Friday 3 PM)..."
-                className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                type="datetime-local"
+                value={eventDateTime}
+                onChange={(e) => setEventDateTime(e.target.value)}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
               />
               <button
                 onClick={handleCreateCalendarEvent}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
+                className="px-4 py-2 bg-amber-500 hover:bg-amber-400 dark:bg-amber-600 dark:hover:bg-amber-500 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Event</span>
+                <span>Create Calendar Event</span>
               </button>
             </div>
 
+            {calendarStatus && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
+                {calendarStatus}
+              </p>
+            )}
+
             <div className="space-y-2">
-              {calendarEvents.map((evt) => (
-                <div
-                  key={evt.id}
-                  className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <Calendar className="w-4 h-4 text-amber-400" />
-                    <div>
-                      <p className="font-bold text-slate-200">{evt.summary}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {evt.start} • <span className="text-cyan-400">{evt.location}</span>
-                      </p>
+              {(() => {
+                const nowMs = Date.now();
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const visibleEvents = calendarEvents.filter((evt) => {
+                  if (calendarFilter === "all") return true;
+                  const iso = evt.startIso || "";
+                  if (calendarFilter === "today") return iso.startsWith(todayStr);
+                  const ts = iso ? Date.parse(iso) : NaN;
+                  return Number.isFinite(ts) && ts >= nowMs - 3600000 && ts <= nowMs + 7 * 86400000;
+                });
+
+                if (visibleEvents.length === 0) {
+                  return (
+                    <p className="text-xs text-slate-500 py-6 text-center">
+                      {token ? "No events match the selected filter." : "Authorize Google Workspace to load your primary calendar."}
+                    </p>
+                  );
+                }
+
+                return visibleEvents.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Calendar className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{evt.summary}</p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                          {evt.start} • <span className="text-cyan-700 dark:text-cyan-400">{evt.location}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {evt.htmlLink && (
+                        <a
+                          href={evt.htmlLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300"
+                          aria-label={`Open ${evt.summary}`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCalendarEvent(evt)}
+                        aria-label={`Delete ${evt.summary}`}
+                        className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                </div>
-              ))}
+                ));
+              })()}
             </div>
           </div>
         )}
 
         {/* 6. SLIDES */}
         {selectedApp === "slides" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-orange-400 font-bold text-sm">
-                <Presentation className="w-4 h-4" />
-                <span>Google Slides Presentation Studio</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-orange-600 dark:text-orange-400 font-bold text-sm">
+                <Presentation className="w-4 h-4 shrink-0" />
+                <span>Google Slides API v1</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: slides.googleapis.com/v1</span>
+              {createdDeck && (
+                <a
+                  href={createdDeck.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-orange-700 dark:text-orange-300 border border-slate-200 dark:border-transparent rounded-lg text-xs flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Open Deck</span>
+                </a>
+              )}
             </div>
 
-            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1">
-              <p className="text-xs font-bold text-slate-200">{slideTitle}</p>
-              <p className="text-[11px] text-slate-400">Deck ID: presentation-sarvagya-universal-deck</p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={slideTitle}
+                onChange={(e) => setSlideTitle(e.target.value)}
+                placeholder="Presentation title..."
+                className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500"
+              />
+              <button
+                onClick={handleCreateSlidesDeck}
+                className="px-4 py-2 bg-orange-500 hover:bg-orange-400 dark:bg-orange-600 dark:hover:bg-orange-500 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Presentation</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {slides.map((s) => (
-                <div key={s.slideNumber} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-slate-400 text-[10px]">
-                    <span>Slide {s.slideNumber}</span>
-                    <Presentation className="w-3.5 h-3.5 text-orange-400" />
-                  </div>
-                  <p className="font-bold text-slate-200 text-sm">{s.title}</p>
-                  <p className="text-slate-400 text-[11px]">{s.notes}</p>
-                </div>
-              ))}
-            </div>
+            {slideStatus && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
+                {slideStatus}
+              </p>
+            )}
           </div>
         )}
 
         {/* 7. TASKS */}
         {selectedApp === "tasks" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm">
-                <CheckSquare className="w-4 h-4" />
-                <span>Google Tasks Synchronizer</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-bold text-sm">
+                <CheckSquare className="w-4 h-4 shrink-0" />
+                <span>Google Tasks API v1</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: tasks.googleapis.com</span>
+              <button
+                onClick={() => refreshActiveWorkspaceApp("tasks")}
+                disabled={!token || loadingApp}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-xs text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-transparent flex items-center gap-1"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingApp ? "animate-spin" : ""}`} />
+                <span>Sync Tasks</span>
+              </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="text"
                 value={newTaskInput}
                 onChange={(e) => setNewTaskInput(e.target.value)}
-                placeholder="Add new task..."
-                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-cyan-500"
+                placeholder="Add task to Google Tasks..."
+                className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
               />
               <button
-                onClick={() => {
-                  if (newTaskInput.trim()) {
-                    setTasks((prev) => [...prev, { id: `t-${Date.now()}`, title: newTaskInput.trim(), done: false }]);
-                    setNewTaskInput("");
-                  }
-                }}
-                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5"
+                onClick={handleCreateTask}
+                className="px-4 py-2 bg-cyan-500 hover:bg-cyan-400 dark:bg-cyan-600 dark:hover:bg-cyan-500 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Task</span>
               </button>
             </div>
 
+            {tasksStatus && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
+                {tasksStatus}
+              </p>
+            )}
+
             <div className="space-y-2">
-              {tasks.map((t) => (
-                <div
-                  key={t.id}
-                  onClick={() => {
-                    setTasks((prev) => prev.map((item) => (item.id === t.id ? { ...item, done: !item.done } : item)));
-                  }}
-                  className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                    t.done ? "bg-slate-950/60 border-slate-800/60 opacity-60 line-through text-slate-500" : "bg-slate-950 border-slate-800 text-slate-200"
-                  }`}
-                >
-                  <span className="text-xs">{t.title}</span>
-                  <input type="checkbox" checked={t.done} readOnly className="rounded text-cyan-500 bg-slate-900 border-slate-700 pointer-events-none" />
-                </div>
-              ))}
+              {tasks.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">
+                  {token ? "No Google Tasks yet." : "Authorize Google Workspace to load your Google Tasks."}
+                </p>
+              ) : (
+                tasks.map((t) => (
+                  <div
+                    key={t.id}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all ${
+                      t.done
+                        ? "bg-slate-50/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800/60 opacity-60 line-through text-slate-500"
+                        : "bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTask(t)}
+                      className="flex items-center gap-2.5 flex-1 text-left min-w-0"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={t.done}
+                        readOnly
+                        className="rounded text-cyan-500 bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 pointer-events-none"
+                      />
+                      <span className="text-xs truncate">{t.title}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTask(t)}
+                      aria-label={`Delete task ${t.title}`}
+                      className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}
 
         {/* 8. CHAT */}
         {selectedApp === "chat" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-teal-400 font-bold text-sm">
-                <MessageSquare className="w-4 h-4" />
-                <span>Google Chat Spaces & Messaging</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-teal-600 dark:text-teal-400 font-bold text-sm">
+                <MessageSquare className="w-4 h-4 shrink-0" />
+                <span>Google Chat Spaces API</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: chat.googleapis.com/v1</span>
+              {chatSpaces.length > 0 && (
+                <select
+                  aria-label="Select Google Chat space"
+                  value={selectedSpaceName}
+                  onChange={async (e) => {
+                    const space = e.target.value;
+                    setSelectedSpaceName(space);
+                    if (token && space) {
+                      setChatMessages(await listChatMessages(token, space));
+                    }
+                  }}
+                  className="px-3 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg text-xs text-slate-800 dark:text-slate-200"
+                >
+                  {chatSpaces.map((s) => (
+                    <option key={s.name} value={s.name}>
+                      {s.displayName}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
-            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2 max-h-48 overflow-y-auto">
-              {chatMessages.map((msg) => (
-                <div key={msg.id} className="text-xs border-b border-slate-900 pb-1.5">
-                  <div className="flex items-center justify-between text-[10px] text-slate-400">
-                    <span className="font-bold text-teal-300">{msg.sender}</span>
-                    <span>{msg.time}</span>
+            <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2 max-h-56 overflow-y-auto">
+              {chatMessages.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">
+                  {token ? "No spaces or messages accessible in this Google Chat account." : "Authorize Google Workspace to load Google Chat spaces."}
+                </p>
+              ) : (
+                chatMessages.map((msg) => (
+                  <div key={msg.id} className="text-xs border-b border-slate-200 dark:border-slate-900 pb-1.5">
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="font-bold text-teal-700 dark:text-teal-300">{msg.sender}</span>
+                      <span>{msg.time}</span>
+                    </div>
+                    <p className="text-slate-800 dark:text-slate-200 mt-0.5">{msg.text}</p>
                   </div>
-                  <p className="text-slate-200 mt-0.5">{msg.text}</p>
-                </div>
-              ))}
+                ))
+              )}
             </div>
 
-            <div className="flex items-center gap-2">
+            {chatStatus && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
+                {chatStatus}
+              </p>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="text"
                 value={chatMessageInput}
                 onChange={(e) => setChatMessageInput(e.target.value)}
-                placeholder="Type message to post to Google Chat space..."
-                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-teal-500"
+                placeholder="Post message to Google Chat space..."
+                className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-teal-500"
               />
               <button
                 onClick={handleSendChatMessage}
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5"
+                disabled={!selectedSpaceName}
+                className="px-4 py-2 bg-teal-500 hover:bg-teal-400 dark:bg-teal-600 dark:hover:bg-teal-500 disabled:opacity-40 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Post</span>
@@ -1003,77 +2088,90 @@ export const WorkspaceModule: React.FC = () => {
 
         {/* 9. FORMS */}
         {selectedApp === "forms" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-purple-400 font-bold text-sm">
-                <ClipboardList className="w-4 h-4" />
-                <span>Google Forms Creation & Response Hub</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400 font-bold text-sm">
+                <ClipboardList className="w-4 h-4 shrink-0" />
+                <span>Google Forms API v1</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: forms.googleapis.com/v1</span>
+              {createdForm && (
+                <a
+                  href={createdForm.responderUri}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-purple-700 dark:text-purple-300 border border-slate-200 dark:border-transparent rounded-lg text-xs flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Open Live Form</span>
+                </a>
+              )}
             </div>
 
-            <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
-              <p className="text-xs font-bold text-slate-200">{formTitle}</p>
-              <div className="space-y-2">
-                {formQuestions.map((q, idx) => (
-                  <div key={idx} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300">
-                    <span className="font-bold text-purple-400 mr-2">{idx + 1}.</span> {q}
-                  </div>
-                ))}
-              </div>
+            <input
+              type="text"
+              value={formTitle}
+              onChange={(e) => setFormTitle(e.target.value)}
+              placeholder="Form Title..."
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
+            />
+            <div>
+              <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">Questions (one per line):</label>
+              <textarea
+                rows={4}
+                value={formQuestionsText}
+                onChange={(e) => setFormQuestionsText(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
+              />
             </div>
+            <button
+              onClick={handleCreateForm}
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Google Form</span>
+            </button>
+
+            {formStatus && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
+                {formStatus}
+              </p>
+            )}
           </div>
         )}
 
-        {/* 10. KEEP */}
+        {/* 10. KEEP (Unified via FirebaseContext) */}
         {selectedApp === "keep" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-800 gap-2">
-              <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
-                <Bookmark className="w-4 h-4 text-amber-400" />
-                <span>Google Keep Notes &amp; Pins</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  {keepNotes.length} Notes Active
-                </span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-300 font-bold text-sm">
+                <Bookmark className="w-4 h-4 shrink-0" />
+                <span>Google Keep Synced Notes ({notes.length})</span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 font-mono">keep.googleapis.com</span>
-                <a
-                  href="https://keep.google.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-semibold flex items-center gap-1 transition"
-                >
-                  <span>Open Google Keep</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
+              <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-slate-300 dark:border-slate-700 font-mono">
+                {notesSyncStatus === "synced"
+                  ? "Firestore Cloud Synced"
+                  : notesSyncStatus === "syncing"
+                  ? "Syncing..."
+                  : "Saved Locally"}
+              </span>
             </div>
 
-            {/* Note Creation Card */}
-            <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/30 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
-                  <Plus className="w-3.5 h-3.5 text-amber-400" />
-                  Take a Note &amp; Pin to Keep
-                </span>
+            <div className="bg-amber-50/50 dark:bg-slate-950/90 border border-amber-300 dark:border-amber-500/30 rounded-xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-700 dark:text-amber-300">Quick Note Composer</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] text-slate-400">Color:</span>
-                  {[
-                    { label: "Amber", class: "bg-amber-900/30 border-amber-600/40", dot: "bg-amber-500" },
-                    { label: "Cyan", class: "bg-cyan-900/30 border-cyan-600/40", dot: "bg-cyan-500" },
-                    { label: "Emerald", class: "bg-emerald-900/30 border-emerald-600/40", dot: "bg-emerald-500" },
-                    { label: "Purple", class: "bg-purple-900/30 border-purple-600/40", dot: "bg-purple-500" },
-                    { label: "Rose", class: "bg-rose-900/30 border-rose-600/40", dot: "bg-rose-500" },
-                  ].map((c) => (
+                  {KEEP_COLOR_PALETTE.filter((c) =>
+                    ["sand", "sage", "fog", "blossom", "coral"].includes(c.id)
+                  ).map((col) => (
                     <button
-                      key={c.label}
+                      key={col.id}
                       type="button"
-                      onClick={() => setNoteColor(c.class)}
-                      className={`w-4 h-4 rounded-full ${c.dot} transition-transform ${
-                        noteColor === c.class ? "scale-125 ring-2 ring-white" : "opacity-60 hover:opacity-100"
+                      onClick={() => setNoteColor(col.id)}
+                      className={`w-4 h-4 rounded-full border ${col.border} ${col.swatch} transition ${
+                        normalizeKeepColor(noteColor) === col.id ? "ring-2 ring-amber-500 dark:ring-white scale-110" : "opacity-65 hover:opacity-100"
                       }`}
-                      title={c.label}
+                      title={col.name}
+                      aria-label={`Note color ${col.name}`}
                     />
                   ))}
                 </div>
@@ -1083,288 +2181,540 @@ export const WorkspaceModule: React.FC = () => {
                 placeholder="Title..."
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
-                className="w-full bg-slate-900/90 border border-slate-700/80 rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400"
               />
               <textarea
                 placeholder="Take a note..."
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
                 rows={2}
-                className="w-full bg-slate-900/90 border border-slate-700/80 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500 dark:focus:border-amber-400"
               />
               <div className="flex justify-end">
                 <button
-                  onClick={handleCreateNote}
+                  onClick={handleCreateKeepNote}
                   disabled={!noteTitle.trim() && !noteText.trim()}
-                  className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1.5 transition shadow"
+                  className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1.5"
                 >
                   <Bookmark className="w-3.5 h-3.5" />
-                  <span>Pin Note</span>
+                  <span>Save &amp; Pin Note</span>
                 </button>
               </div>
             </div>
 
-            {/* Note Search Filter */}
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Search Keep notes..."
-                value={noteSearchQuery}
-                onChange={(e) => setNoteSearchQuery(e.target.value)}
-                className="flex-1 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-300 placeholder-slate-500 focus:outline-none focus:border-amber-500/50"
-              />
-            </div>
+            <input
+              type="text"
+              placeholder="Search synced Keep notes..."
+              value={noteSearchQuery}
+              onChange={(e) => setNoteSearchQuery(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-800 dark:text-slate-300 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-amber-500/50"
+            />
 
-            {/* Note Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {keepNotes
-                .filter((n) =>
-                  !noteSearchQuery.trim() ||
-                  n.title.toLowerCase().includes(noteSearchQuery.toLowerCase()) ||
-                  n.text.toLowerCase().includes(noteSearchQuery.toLowerCase())
+              {notes
+                .filter(
+                  (n) =>
+                    !noteSearchQuery.trim() ||
+                    n.title.toLowerCase().includes(noteSearchQuery.toLowerCase()) ||
+                    (n.content || "").toLowerCase().includes(noteSearchQuery.toLowerCase())
                 )
-                .map((note) => (
-                  <div key={note.id} className={`p-4 rounded-xl border ${note.color} space-y-2 text-xs relative group transition-all hover:shadow-lg`}>
+                .map((note) => {
+                  const colStyle = getKeepColorStyle(note.color);
+                  return (
+                  <div
+                    key={note.id}
+                    className={`p-4 rounded-xl border space-y-2 text-xs ${colStyle.bg} ${colStyle.border}`}
+                  >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-1.5 font-bold text-slate-100">
-                        <Bookmark className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                        <span>{note.title}</span>
+                      <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-slate-100 min-w-0">
+                        <Bookmark className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <span className="truncate">{note.title}</span>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
-                          onClick={() => {
-                            navigator.clipboard.writeText(`${note.title}\n\n${note.text}`);
-                          }}
-                          className="p-1 text-slate-400 hover:text-white rounded transition"
-                          title="Copy Note"
+                          onClick={() => navigator.clipboard.writeText(`${note.title}\n\n${note.content}`)}
+                          className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded"
+                          aria-label="Copy note"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => handleDeleteNote(note.id, note.title)}
-                          className="p-1 text-slate-400 hover:text-rose-400 rounded transition"
-                          title="Delete Note"
+                          onClick={() => handleDeleteKeepNote(note.id, note.title)}
+                          className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded"
+                          aria-label="Delete note"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                    <p className="text-slate-300 text-[11px] leading-relaxed whitespace-pre-wrap">{note.text}</p>
-                    <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[10px] text-slate-400">
-                      <span>{note.updatedAt || "Pinned"}</span>
-                      <span className="text-amber-400/80 font-mono">Google Keep Note</span>
-                    </div>
+                    <p className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed whitespace-pre-wrap line-clamp-4">
+                      {note.content}
+                    </p>
                   </div>
-                ))}
+                  );
+                })}
             </div>
           </div>
         )}
 
         {/* 11. MEET */}
         {selectedApp === "meet" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-emerald-300 font-bold text-sm">
-                <Video className="w-4 h-4" />
-                <span>Google Meet Instant Conferencing</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-bold text-sm">
+                <Video className="w-4 h-4 shrink-0" />
+                <span>Google Meet API v2</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: meet.googleapis.com/v2</span>
+              <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">meet.googleapis.com/v2/spaces</span>
             </div>
 
-            <div className="p-5 bg-slate-950 border border-slate-800 rounded-xl text-center space-y-3">
-              <p className="text-xs text-slate-300">Generate and launch instant Google Meet video collaboration spaces:</p>
-              <p className="text-sm font-mono text-cyan-300 bg-slate-900 py-2 px-4 rounded-lg inline-block border border-slate-800">
-                {meetLink}
+            <div className="p-5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-center space-y-3">
+              <p className="text-xs text-slate-700 dark:text-slate-300">
+                Create an official Google Meet conferencing room using your Workspace OAuth credentials:
               </p>
-              <div className="flex items-center justify-center gap-3">
+              {meetSpace && (
+                <p className="text-xs sm:text-sm font-mono text-cyan-700 dark:text-cyan-300 bg-white dark:bg-slate-900 py-2 px-4 rounded-lg inline-block border border-slate-300 dark:border-slate-800 break-all">
+                  {meetSpace.meetingUri}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   onClick={handleCreateMeet}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white dark:text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>New Meeting Space</span>
+                  <span>Create Live Meeting Space</span>
                 </button>
-                <a
-                  href={meetLink}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl text-xs flex items-center gap-1.5"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Join Meeting</span>
-                </a>
+                {meetSpace?.meetingUri && (
+                  <a
+                    href={meetSpace.meetingUri}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-transparent font-semibold rounded-xl text-xs flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Join Meeting</span>
+                  </a>
+                )}
               </div>
-              {meetStatus && <p className="text-xs text-emerald-400 mt-2">{meetStatus}</p>}
+              {meetStatus && <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-2">{meetStatus}</p>}
             </div>
           </div>
         )}
 
         {/* 12. CONTACTS */}
         {selectedApp === "contacts" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-indigo-400 font-bold text-sm">
-                <Users className="w-4 h-4" />
-                <span>Google Contacts & People Directory</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold text-sm">
+                <Users className="w-4 h-4 shrink-0" />
+                <span>Google Contacts Directory ({contacts.length})</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: people.googleapis.com/v1</span>
+              <button
+                onClick={() => refreshActiveWorkspaceApp("contacts")}
+                disabled={!token || loadingApp}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-xs text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-transparent flex items-center gap-1"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingApp ? "animate-spin" : ""}`} />
+                <span>Reload</span>
+              </button>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={newContactName}
+                onChange={(e) => setNewContactName(e.target.value)}
+                placeholder="Contact Name..."
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100"
+              />
+              <input
+                type="email"
+                value={newContactEmail}
+                onChange={(e) => setNewContactEmail(e.target.value)}
+                placeholder="Contact Email..."
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100"
+              />
+              <button
+                onClick={handleCreateContact}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Contact</span>
+              </button>
+            </div>
+
+            {contactsStatus && (
+              <p className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded-lg border border-emerald-300 dark:border-emerald-800/40">
+                {contactsStatus}
+              </p>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {contacts.map((c) => (
-                <div key={c.id} className="p-3 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-indigo-900/60 border border-indigo-500/40 flex items-center justify-center font-bold text-indigo-300">
-                      {c.name.charAt(0)}
+              {contacts.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center col-span-full">
+                  {token ? "No contacts retrieved." : "Authorize Google Workspace to load Google Contacts."}
+                </p>
+              ) : (
+                contacts.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/60 border border-indigo-300 dark:border-indigo-500/40 flex items-center justify-center font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                        {c.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{c.name}</p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{c.email}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-bold text-slate-200">{c.name}</p>
-                      <p className="text-[11px] text-slate-400">{c.email}</p>
-                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 shrink-0">
+                      {c.role}
+                    </span>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800">
-                    {c.role}
-                  </span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         )}
 
         {/* 13. CLASSROOM */}
         {selectedApp === "classroom" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-green-400 font-bold text-sm">
-                <GraduationCap className="w-4 h-4" />
-                <span>Google Classroom Courses & Submissions</span>
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-green-600 dark:text-green-400 font-bold text-sm">
+                <GraduationCap className="w-4 h-4 shrink-0" />
+                <span>Google Classroom Courses ({courses.length})</span>
               </div>
-              <span className="text-xs text-slate-400">Endpoint: classroom.googleapis.com</span>
+              <button
+                onClick={() => refreshActiveWorkspaceApp("classroom")}
+                disabled={!token || loadingApp}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 text-xs text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-transparent flex items-center gap-1"
+              >
+                <RefreshCw className={`w-3 h-3 ${loadingApp ? "animate-spin" : ""}`} />
+                <span>Reload</span>
+              </button>
             </div>
+
+            {classroomStatus && <p className="text-xs text-emerald-700 dark:text-emerald-400">{classroomStatus}</p>}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {courses.map((crs) => (
-                <div key={crs.id} className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2 text-xs">
-                  <p className="font-bold text-green-300 text-sm">{crs.name}</p>
-                  <p className="text-slate-400 text-[11px]">{crs.section} • {crs.room}</p>
-                  <div className="pt-2 border-t border-slate-900 text-[10px] text-slate-500 flex justify-between">
-                    <span>Course ID: {crs.id}</span>
-                    <span className="text-emerald-400">Active Academic Year</span>
+              {courses.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center col-span-full">
+                  {token ? "No active Google Classroom courses in this account." : "Authorize Google Workspace to load Google Classroom courses."}
+                </p>
+              ) : (
+                courses.map((crs) => (
+                  <div key={crs.id} className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2 text-xs">
+                    <p className="font-bold text-green-700 dark:text-green-300 text-sm">{crs.name}</p>
+                    <p className="text-slate-600 dark:text-slate-400 text-[11px]">
+                      {crs.section} • {crs.room}
+                    </p>
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-900 text-[10px] text-slate-500 flex justify-between">
+                      <span>Course ID: {crs.id}</span>
+                      {crs.alternateLink && (
+                        <a href={crs.alternateLink} target="_blank" rel="noreferrer" className="text-emerald-600 dark:text-emerald-400 hover:underline">
+                          Open Course
+                        </a>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* 14. PICKER */}
-        {selectedApp === "picker" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-sky-400 font-bold text-sm">
-                <FolderOpen className="w-4 h-4" />
-                <span>Google Picker Drive Explorer</span>
-              </div>
-              <span className="text-xs text-slate-400">Endpoint: picker.googleapis.com</span>
-            </div>
-
-            <div className="p-5 bg-slate-950 border border-slate-800 rounded-xl text-center space-y-3">
-              <p className="text-xs text-slate-300">Select any file directly from your Google Drive using the native picker interface:</p>
-              <button
-                onClick={() => {
-                  setPickedFile({
-                    name: "SARVAGYA_AI_Master_Architecture.pdf",
-                    type: "PDF Document",
-                    size: "2.4 MB",
-                  });
-                }}
-                className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-2 mx-auto"
-              >
-                <FolderOpen className="w-4 h-4" />
-                <span>Open Google Picker Dialog</span>
-              </button>
-
-              {pickedFile && (
-                <div className="p-3 bg-slate-900 border border-sky-500/30 rounded-xl text-xs text-left max-w-md mx-auto space-y-1">
-                  <p className="font-bold text-sky-300">Selected File:</p>
-                  <p className="text-slate-200">{pickedFile.name}</p>
-                  <p className="text-[11px] text-slate-400">{pickedFile.type} • {pickedFile.size}</p>
-                </div>
+                ))
               )}
             </div>
           </div>
         )}
 
-        {/* 15. CLOUD SQL & FIRESTORE */}
-        {selectedApp === "cloudsql" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-fuchsia-400 font-bold text-sm">
-                <Database className="w-4 h-4" />
-                <span>Cloud SQL (PostgreSQL Developer Edition) & Firebase Firestore</span>
+        {/* 14. DRIVE SEARCH & PICKER */}
+        {selectedApp === "picker" && (
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-sky-600 dark:text-sky-400 font-bold text-sm">
+                <FolderOpen className="w-4 h-4 shrink-0" />
+                <span>Google Drive File Search &amp; Selector</span>
               </div>
-              <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
-                Online: ai-studio-601cf65b
+              <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">drive.googleapis.com/v3/files</span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={pickerSearch}
+                onChange={(e) => setPickerSearch(e.target.value)}
+                placeholder="Search file name in your Google Drive..."
+                className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+              />
+              <button
+                onClick={() => refreshActiveWorkspaceApp("picker")}
+                disabled={!token || loadingApp}
+                className="px-4 py-2 bg-sky-500 hover:bg-sky-400 dark:bg-sky-600 dark:hover:bg-sky-500 disabled:opacity-40 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Search Drive</span>
+              </button>
+            </div>
+
+            {driveFiles.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {driveFiles.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setPickedFile(f)}
+                    className={`p-3 rounded-xl border text-left text-xs transition ${
+                      pickedFile?.id === f.id
+                        ? "bg-sky-50 dark:bg-sky-950/30 border-sky-400 dark:border-sky-500/60 text-sky-800 dark:text-sky-200"
+                        : "bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700"
+                    }`}
+                  >
+                    <p className="font-semibold truncate">{f.name}</p>
+                    <p className="text-[10px] text-slate-500 truncate">{f.mimeType}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {pickedFile && (
+              <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-sky-300 dark:border-sky-500/30 rounded-xl text-xs space-y-1">
+                <p className="font-bold text-sky-700 dark:text-sky-300">Selected File:</p>
+                <p className="text-slate-800 dark:text-slate-200">{pickedFile.name}</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {pickedFile.mimeType} • ID: {pickedFile.id}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 14B. AI WORKSPACE WORKFLOWS */}
+        {selectedApp === "workflows" && (
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-bold text-sm">
+                <Zap className="w-4 h-4 shrink-0" />
+                <span>AI Cross-App Workspace Workflows</span>
+              </div>
+              <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                Explicit OAuth &amp; Confirmation Gated
               </span>
             </div>
 
-            {/* Cloud SQL Info Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <button
+                type="button"
+                onClick={() => handleRunWorkspaceWorkflow("triage")}
+                disabled={workflowLoading}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-cyan-500/50 text-left space-y-1 transition"
+              >
+                <div className="font-bold text-rose-600 dark:text-rose-300 flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Inbox AI Triage</span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Reads your live Gmail inbox (requires OAuth) &amp; ranks priority actions.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRunWorkspaceWorkflow("plan")}
+                disabled={workflowLoading}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-cyan-500/50 text-left space-y-1 transition"
+              >
+                <div className="font-bold text-amber-600 dark:text-amber-300 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Prompt → Tasks &amp; Calendar</span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Turns your goal below into Google Tasks items &amp; deep-work blocks.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRunWorkspaceWorkflow("brief")}
+                disabled={workflowLoading}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-cyan-500/50 text-left space-y-1 transition"
+              >
+                <div className="font-bold text-blue-600 dark:text-blue-300 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Prompt → Doc &amp; Slides Plan</span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Drafts a crisp memo plus slide-by-slide presentation outline.
+                </p>
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={workflowPrompt}
+                onChange={(e) => setWorkflowPrompt(e.target.value)}
+                placeholder="Describe a cross-app Workspace workflow goal..."
+                className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
+              />
+              <button
+                type="button"
+                onClick={() => handleRunWorkspaceWorkflow()}
+                disabled={workflowLoading || !workflowPrompt.trim()}
+                className="px-4 py-2 bg-cyan-500 hover:bg-cyan-400 dark:bg-cyan-600 dark:hover:bg-cyan-500 disabled:opacity-40 text-slate-950 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                {workflowLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                <span>Run Workflow</span>
+              </button>
+            </div>
+
+            {workflowResult && (
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-cyan-700 dark:text-cyan-300">Workflow Output</span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDocContent(workflowResult);
+                        setSelectedApp("docs");
+                      }}
+                      className="px-2.5 py-1 rounded bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-blue-700 dark:text-blue-300 border border-slate-300 dark:border-transparent text-[11px] font-medium"
+                    >
+                      Send to Docs Editor
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailBody(workflowResult);
+                        setSelectedApp("gmail");
+                      }}
+                      className="px-2.5 py-1 rounded bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-rose-700 dark:text-rose-300 border border-slate-300 dark:border-transparent text-[11px] font-medium"
+                    >
+                      Send to Gmail Composer
+                    </button>
+                  </div>
+                </div>
+                <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed max-h-72 overflow-y-auto">
+                  {workflowResult}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 15. CLOUD SQL & FIRESTORE */}
+        {selectedApp === "cloudsql" && (
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-fuchsia-600 dark:text-fuchsia-400 font-bold text-sm">
+                <Database className="w-4 h-4 shrink-0" />
+                <span>Firebase Firestore &amp; Persistent Store</span>
+              </div>
+              <span className="text-xs px-2 py-0.5 rounded font-bold border bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30">
+                {cloudSqlStatusInfo?.operational
+                  ? `PostgreSQL Live: ${cloudSqlStatusInfo.instanceName}`
+                  : "Firestore & Local Persistent Store Active"}
+              </span>
+            </div>
+
+            {sqlError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-300 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{sqlError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSqlError(null)}
+                  className="text-[11px] underline text-rose-700 dark:text-rose-200"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <p className="text-slate-400 text-[10px]">Cloud SQL Instance</p>
-                <p className="font-bold text-slate-100 mt-0.5">ai-studio-601cf65b</p>
-                <p className="text-[10px] text-emerald-400">PostgreSQL (Dev Edition)</p>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <p className="text-slate-600 dark:text-slate-400 text-[10px]">Primary Cloud Store</p>
+                <p className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">Cloud Firestore</p>
+                <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                  Firebase Realtime Sync
+                </p>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <p className="text-slate-400 text-[10px]">Cloud Region & Project</p>
-                <p className="font-bold text-slate-100 mt-0.5">asia-southeast1</p>
-                <p className="text-[10px] text-cyan-400">amplified-enigma-x3bk6</p>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <p className="text-slate-600 dark:text-slate-400 text-[10px]">Environment</p>
+                <p className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">{cloudSqlStatusInfo?.region || "us-central1"}</p>
+                <p className="text-[10px] text-cyan-600 dark:text-cyan-400">{cloudSqlStatusInfo?.project || "gen-lang-client-0638132824"}</p>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                <p className="text-slate-400 text-[10px]">Active Tables (Drizzle ORM)</p>
-                <p className="font-bold text-slate-100 mt-0.5">users, entries</p>
-                <p className="text-[10px] text-fuchsia-400">Relational FK schema verified</p>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <p className="text-slate-600 dark:text-slate-400 text-[10px]">Persistence Mode</p>
+                <p className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                  {cloudSqlStatusInfo?.operational ? "Drizzle ORM Pool" : "Atomic Persistent Store"}
+                </p>
+                <p className="text-[10px] text-fuchsia-600 dark:text-fuchsia-400">
+                  User-Scoped Storage Active
+                </p>
               </div>
             </div>
 
-            {/* Entry Creation */}
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-slate-300">
-                Create Persistent Record in Cloud SQL PostgreSQL:
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Insert Record into {cloudSqlStatusInfo?.operational ? "Cloud SQL PostgreSQL" : "Persistent Relational Store"}:
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="text"
                   value={newEntryText}
                   onChange={(e) => setNewEntryText(e.target.value)}
-                  placeholder={cloudSqlUser ? "Enter telemetry, mission note, or system event..." : "Sign in above to write to PostgreSQL..."}
+                  placeholder={cloudSqlUser ? "Enter record content..." : "Sign in above to write records..."}
                   disabled={!cloudSqlUser}
-                  className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-fuchsia-500 disabled:opacity-50"
+                  className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-fuchsia-500 disabled:opacity-50"
                 />
                 <button
                   onClick={handleCreateSqlEntry}
                   disabled={!cloudSqlUser || !newEntryText.trim()}
-                  className="px-4 py-2 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                  className="px-4 py-2 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Insert to PostgreSQL</span>
+                  <span>Insert Row</span>
                 </button>
               </div>
             </div>
 
-            {/* Existing Entries Table */}
             <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-300">PostgreSQL Live Data Rows ({cloudSqlEntries.length})</p>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Stored Rows ({cloudSqlEntries.length}) {sqlLoading ? "• Syncing..." : ""}
+                </p>
+                {cloudSqlUser && (
+                  <button
+                    onClick={() => loadCloudSqlEntries(cloudSqlUser.id)}
+                    className="text-[11px] text-fuchsia-600 dark:text-fuchsia-300 hover:underline flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Refresh
+                  </button>
+                )}
+              </div>
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {cloudSqlEntries.map((ent) => (
-                  <div key={ent.id} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
-                    <span className="text-slate-200">{ent.content}</span>
-                    <span className="text-[10px] text-slate-500">{ent.date}</span>
+                  <div
+                    key={ent.id}
+                    className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="text-slate-800 dark:text-slate-200 break-words min-w-0 flex-1">{ent.content}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] text-slate-500 font-mono">{ent.date}</span>
+                      <button
+                        onClick={() => handleDeleteSqlEntry(ent.id)}
+                        className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                        aria-label={`Delete PostgreSQL row ${ent.id}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
                 {cloudSqlEntries.length === 0 && (
                   <p className="text-xs text-slate-500 italic p-3 text-center">
-                    No entries in Cloud SQL yet. Insert a record above.
+                    No entries in Cloud SQL yet.
                   </p>
                 )}
               </div>
@@ -1373,39 +2723,39 @@ export const WorkspaceModule: React.FC = () => {
         )}
       </div>
 
-      {/* Mandatory Destructive Action Confirmation Modal */}
+      {/* Mandatory Action Confirmation Modal */}
       {confirmModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 dark:bg-black/70 backdrop-blur-xs p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                confirmModal.isDestructive ? "bg-rose-500/20 text-rose-400" : "bg-cyan-500/20 text-cyan-400"
-              }`}>
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  confirmModal.isDestructive ? "bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400" : "bg-cyan-100 dark:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400"
+                }`}
+              >
                 <ShieldAlert className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-100">{confirmModal.title}</h3>
-                <p className="text-[11px] text-slate-400">Explicit User Authorization Required</p>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{confirmModal.title}</h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Explicit User Authorization Required</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800/80">
               {confirmModal.description}
             </p>
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmModal.onConfirm}
-                className={`px-4 py-2 rounded-xl text-white text-xs font-bold transition-all shadow-md ${
-                  confirmModal.isDestructive
-                    ? "bg-rose-600 hover:bg-rose-500 shadow-rose-950/40"
-                    : "bg-cyan-600 hover:bg-cyan-500 shadow-cyan-950/40"
+                className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow-md ${
+                  confirmModal.isDestructive ? "bg-rose-600 hover:bg-rose-500" : "bg-cyan-600 hover:bg-cyan-500"
                 }`}
               >
                 {confirmModal.actionLabel}

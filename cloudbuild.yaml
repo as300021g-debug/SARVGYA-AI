@@ -1,18 +1,77 @@
+# ============================================================================
+# SARVAGYA AI — GOOGLE CLOUD BUILD MULTI-REGION HA PIPELINE
+# Builds image -> pushes to Artifact Registry -> deploys to Cloud Run primary
+# + failover regions with Secret Manager secrets & warm min-instances=1.
+# Note: Persistent state belongs in Cloud SQL / Firestore (stateless revisions).
+# ============================================================================
+
+substitutions:
+  _SERVICE_NAME: sarvagya-ai
+  _ARTIFACT_REGION: asia-south1
+  _PRIMARY_REGION: asia-south1
+  _SECONDARY_REGION: asia-southeast1
+  _AR_REPO: sarvagya-ai
+
 steps:
   - name: "gcr.io/cloud-builders/docker"
-    args: ["build", "-t", "gcr.io/$PROJECT_ID/sarvagya-ai:$COMMIT_SHA", "."]
+    id: "Build Production Image"
+    args:
+      - "build"
+      - "-t"
+      - "${_ARTIFACT_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:$COMMIT_SHA"
+      - "-t"
+      - "${_ARTIFACT_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:latest"
+      - "."
+
   - name: "gcr.io/cloud-builders/docker"
-    args: ["push", "gcr.io/$PROJECT_ID/sarvagya-ai:$COMMIT_SHA"]
+    id: "Push to Artifact Registry"
+    args:
+      - "push"
+      - "--all-tags"
+      - "${_ARTIFACT_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}"
+
   - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
+    id: "Deploy Primary Cloud Run Region"
     entrypoint: gcloud
     args:
       - "run"
       - "deploy"
-      - "sarvagya-ai"
-      - "--image=gcr.io/$PROJECT_ID/sarvagya-ai:$COMMIT_SHA"
-      - "--region=asia-south1"
+      - "${_SERVICE_NAME}"
+      - "--image=${_ARTIFACT_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:$COMMIT_SHA"
+      - "--region=${_PRIMARY_REGION}"
       - "--platform=managed"
       - "--allow-unauthenticated"
-      - "--port=3000"
+      - "--min-instances=1"
+      - "--max-instances=20"
+      - "--concurrency=80"
+      - "--cpu=2"
+      - "--memory=1Gi"
+      - "--cpu-boost"
       - "--timeout=3600"
-      - "--session-affinity"
+      - "--set-env-vars=NODE_ENV=production,DISABLE_HMR=true,REQUIRE_DURABLE_PERSISTENCE=true"
+      - "--set-secrets=GEMINI_API_KEY=GEMINI_API_KEY:latest,INTERNAL_JOB_SECRET=INTERNAL_JOB_SECRET:latest"
+
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
+    id: "Deploy Failover Cloud Run Region"
+    entrypoint: gcloud
+    args:
+      - "run"
+      - "deploy"
+      - "${_SERVICE_NAME}"
+      - "--image=${_ARTIFACT_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:$COMMIT_SHA"
+      - "--region=${_SECONDARY_REGION}"
+      - "--platform=managed"
+      - "--allow-unauthenticated"
+      - "--min-instances=1"
+      - "--max-instances=20"
+      - "--concurrency=80"
+      - "--cpu=2"
+      - "--memory=1Gi"
+      - "--cpu-boost"
+      - "--timeout=3600"
+      - "--set-env-vars=NODE_ENV=production,DISABLE_HMR=true,REQUIRE_DURABLE_PERSISTENCE=true"
+      - "--set-secrets=GEMINI_API_KEY=GEMINI_API_KEY:latest,INTERNAL_JOB_SECRET=INTERNAL_JOB_SECRET:latest"
+
+images:
+  - "${_ARTIFACT_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:$COMMIT_SHA"
+  - "${_ARTIFACT_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:latest"
