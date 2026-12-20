@@ -61,7 +61,7 @@ export class GeminiProvider implements AIProvider {
   public readonly name: AIProviderName = "gemini";
   public readonly defaultModel: string = PRIMARY_GEMINI_MODEL;
 
-  private ai: GoogleGenAI;
+  private ai: GoogleGenAI | null = null;
   private apiKeyPresent: boolean = false;
   private keyValidationState: "CONFIGURED" | "CONFIGURATION_REQUIRED" | "PLACEHOLDER_VALUE" | "INVALID_CONFIGURATION" = "CONFIGURATION_REQUIRED";
   private keyValidationReason: string | null = null;
@@ -76,7 +76,6 @@ export class GeminiProvider implements AIProvider {
   private lastError: string | null = null;
 
   constructor() {
-    this.ai = new GoogleGenAI({ apiKey: "", apiVersion: "v1beta" });
     this.refreshClient();
   }
 
@@ -96,16 +95,18 @@ export class GeminiProvider implements AIProvider {
     this.keyValidationState = validation.status;
     this.keyValidationReason = validation.reason || null;
     this.apiKeyPresent = validation.valid;
-    this.ai = new GoogleGenAI({
-      apiKey: validation.valid ? rawKey : "",
-      apiVersion: "v1beta",
-      httpOptions: {
-        timeout: 30000,
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
+    this.ai = validation.valid
+      ? new GoogleGenAI({
+          apiKey: rawKey,
+          apiVersion: "v1beta",
+          httpOptions: {
+            timeout: 30000,
+            headers: {
+              "User-Agent": "aistudio-build",
+            },
+          },
+        })
+      : null;
   }
 
   public async isAvailable(): Promise<boolean> {
@@ -135,6 +136,9 @@ export class GeminiProvider implements AIProvider {
     }
 
     try {
+      if (!this.ai) {
+        return { models: [], verified: false, error: this.keyValidationReason || "GEMINI_API_KEY not configured." };
+      }
       const pager: any = await withTimeout(this.ai.models.list(), 5000, "GEMINI_CATALOG_TIMEOUT");
       this.catalogCheckedAt = Date.now();
       const ids: string[] = [];
@@ -435,6 +439,9 @@ export class GeminiProvider implements AIProvider {
             : baseTimeoutMs;
           const targetContents = targetBuilt.contents;
 
+          if (!this.ai) {
+            throw new Error(this.keyValidationReason || "GEMINI_API_KEY is not configured.");
+          }
           const response: any = await withTimeout(
             this.ai.models.generateContent({
               model,
@@ -686,6 +693,9 @@ export class GeminiProvider implements AIProvider {
             : baseTimeoutMs;
           const targetContents = targetBuilt.contents;
 
+          if (!this.ai) {
+            throw new Error(this.keyValidationReason || "GEMINI_API_KEY is not configured.");
+          }
           const responseStream = await withTimeout(
             this.ai.models.generateContentStream({
               model,

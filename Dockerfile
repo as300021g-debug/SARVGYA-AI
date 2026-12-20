@@ -6,7 +6,7 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+RUN npm install --include=dev --legacy-peer-deps
 COPY . .
 RUN npm run build
 
@@ -18,7 +18,7 @@ ENV PORT=8080
 ENV DISABLE_HMR=true
 
 COPY package*.json ./
-RUN npm ci --omit=dev && npm install --no-save tsx && npm cache clean --force
+RUN npm install --omit=dev --legacy-peer-deps && npm install --no-save --legacy-peer-deps tsx && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/public ./public

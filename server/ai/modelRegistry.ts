@@ -642,6 +642,107 @@ export function getCatalogMeta(): {
   };
 }
 
+export interface ModelEvolutionSummary {
+  totalCatalogModels: number;
+  verifiedLiveCount: number;
+  newlyDiscoveredModels: string[];
+  latestFrontierModelId: string | null;
+  autoRefreshIntervalMs: number;
+  lastCatalogVerifiedAt: string | null;
+}
+
+/**
+ * Scores a Gemini text model ID so newer generations and higher-tier
+ * general-purpose releases rank ahead of legacy or specialized models.
+ */
+export function parseGeminiModelVersionScore(modelId: string): number {
+  const id = String(modelId || "").toLowerCase().trim();
+  if (!id.startsWith("gemini-")) return -1;
+  if (
+    id.includes("embedding") ||
+    id.includes("tts") ||
+    id.includes("image") ||
+    id.includes("video") ||
+    id.includes("omni") ||
+    id.includes("live") ||
+    id.includes("transcribe") ||
+    id.includes("decision") ||
+    id.includes("lyria") ||
+    id.includes("genie")
+  ) {
+    return -1;
+  }
+  const match = id.match(/^gemini-(\d+)(?:\.(\d+))?/);
+  if (!match) {
+    if (id === "gemini-pro-latest") return 299;
+    if (id === "gemini-flash-latest") return 298;
+    return 0;
+  }
+  const major = Number(match[1]) || 0;
+  const minor = Number(match[2]) || 0;
+  const tierBonus = id.includes("hydrogen")
+    ? 40
+    : id.includes("ultra")
+    ? 38
+    : id.includes("pro")
+    ? 32
+    : id.includes("carbon") || id.includes("neon")
+    ? 30
+    : id.includes("flash-lite")
+    ? 12
+    : id.includes("flash")
+    ? 22
+    : 15;
+  const previewPenalty = id.includes("exp") ? -3 : id.includes("preview") ? -1 : 0;
+  return major * 1000 + minor * 100 + tierBonus + previewPenalty;
+}
+
+export function computeModelEvolutionSummary(
+  models: VerifiedModelEntry[],
+  seedIds: ReadonlySet<string>,
+  lastVerifiedAt: number | null,
+  autoRefreshIntervalMs: number = CATALOG_TTL_MS
+): ModelEvolutionSummary {
+  const geminiModels = models.filter((m) => m.provider === "gemini");
+  const verifiedLiveCount = geminiModels.filter((m) => m.availabilityVerified).length;
+  const newlyDiscoveredModels = geminiModels
+    .filter((m) => m.availabilityVerified && !seedIds.has(m.actualModelId))
+    .map((m) => m.actualModelId)
+    .sort();
+
+  const textCandidates = geminiModels
+    .filter(
+      (m) =>
+        m.supportedOperations.includes("text") &&
+        (verifiedLiveCount === 0 || m.availabilityVerified)
+    )
+    .map((m) => ({
+      id: m.actualModelId,
+      score: parseGeminiModelVersionScore(m.actualModelId),
+    }))
+    .filter((c) => c.score > 0)
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+
+  return {
+    totalCatalogModels: geminiModels.length,
+    verifiedLiveCount,
+    newlyDiscoveredModels,
+    latestFrontierModelId: textCandidates[0]?.id ?? null,
+    autoRefreshIntervalMs,
+    lastCatalogVerifiedAt: lastVerifiedAt ? new Date(lastVerifiedAt).toISOString() : null,
+  };
+}
+
+export function getModelEvolutionSummary(): ModelEvolutionSummary {
+  const seedIds = new Set(STATIC_MODEL_SEED.map((s) => s.actualModelId));
+  return computeModelEvolutionSummary(
+    getCachedCatalogModels(),
+    seedIds,
+    catalogCache.lastVerifiedAt,
+    CATALOG_TTL_MS
+  );
+}
+
 export function __setCatalogCacheForTesting(next: Partial<GeminiCatalogCache>): void {
   catalogCache = {
     ...catalogCache,

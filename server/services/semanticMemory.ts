@@ -11,16 +11,26 @@ import {
   withTimeout,
 } from "../ai/quotaGuard.ts";
 
-const ai = new GoogleGenAI({
-  apiKey: getSanitizedGeminiApiKey(),
-  apiVersion: "v1beta",
-  httpOptions: {
-    timeout: 20000,
-    headers: {
-      "User-Agent": "aistudio-build",
-    },
-  },
-});
+let cachedSemanticAi: GoogleGenAI | null = null;
+let cachedSemanticKey = "";
+
+function getSemanticAiClient(): GoogleGenAI {
+  const key = getSanitizedGeminiApiKey();
+  if (!cachedSemanticAi || cachedSemanticKey !== key) {
+    cachedSemanticKey = key;
+    cachedSemanticAi = new GoogleGenAI({
+      apiKey: key,
+      apiVersion: "v1beta",
+      httpOptions: {
+        timeout: 20000,
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  }
+  return cachedSemanticAi;
+}
 
 function createDecisionsClient(): GoogleGenAI {
   return new GoogleGenAI({
@@ -154,7 +164,7 @@ export async function embedTexts(texts: string[]): Promise<number[][] | null> {
         const chunkResults = await Promise.all(
           chunkTexts.map(async (txt) => {
             const response: any = await withTimeout(
-              ai.models.embedContent({
+              getSemanticAiClient().models.embedContent({
                 model: "gemini-embedding-2",
                 contents: txt,
               }),
@@ -524,7 +534,7 @@ export async function embedMultimodalInputs(
           const contents =
             parts.length === 1 && parts[0].text ? parts[0].text : [{ role: "user", parts }];
           const response: any = await withTimeout(
-            ai.models.embedContent({
+            getSemanticAiClient().models.embedContent({
               model: "gemini-embedding-2",
               contents,
             }),

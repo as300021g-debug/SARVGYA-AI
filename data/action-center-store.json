@@ -629,7 +629,7 @@
       "isBuiltInTestServer": true,
       "status": "CONNECTED",
       "protocolVersion": "2025-03-26",
-      "lastCheckedAt": "2026-12-19T10:15:49.955Z",
+      "lastCheckedAt": "2026-12-20T11:37:16.379Z",
       "tools": [
         {
           "name": "search_products",
@@ -882,7 +882,7 @@
           "description": "Compare top products within budget and stage an approval-gated purchase summary."
         }
       ],
-      "lastLatencyMs": 123
+      "lastLatencyMs": 103
     }
   ],
   "mcpLogs": [],

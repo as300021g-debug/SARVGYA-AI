@@ -11,6 +11,7 @@ import {
   Sparkles,
   Sliders,
   ArrowUpRight,
+  RefreshCw,
 } from "lucide-react";
 import { ActiveTab, UserProfile } from "../types";
 import { LiveStatusPanel, StatusItem as SystemSubsystemStatus } from "./visual/LiveStatusPanel.tsx";
@@ -182,14 +183,44 @@ export const EvolutionHUD: React.FC<EvolutionHUDProps> = ({
     { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview (Deep Reasoning)" },
   ]);
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/models/catalog")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !Array.isArray(data?.models)) return;
+  const [catalogStatus, setCatalogStatus] = useState<string>("CHECKING");
+  const [catalogSyncing, setCatalogSyncing] = useState(false);
+  const [catalogSyncError, setCatalogSyncError] = useState<string | null>(null);
+  const [modelEvolution, setModelEvolution] = useState<{
+    totalCatalogModels: number;
+    verifiedLiveCount: number;
+    newlyDiscoveredModels: string[];
+    latestFrontierModelId: string | null;
+    autoRefreshIntervalMs: number;
+    lastCatalogVerifiedAt: string | null;
+  } | null>(null);
+
+  const syncModelCatalog = useCallback(async (forceRefresh: boolean = false) => {
+    setCatalogSyncing(true);
+    setCatalogSyncError(null);
+    try {
+      const url = forceRefresh ? "/api/models/catalog?refresh=true" : "/api/models/catalog";
+      const res = await fetch(url);
+      if (!res.ok) {
+        setCatalogSyncError(`HTTP ${res.status} loading model catalog`);
+        setCatalogStatus("UNAVAILABLE");
+        return;
+      }
+      const data = await res.json();
+      if (typeof data?.catalogStatus === "string") {
+        setCatalogStatus(data.catalogStatus);
+      }
+      if (data?.evolution && typeof data.evolution === "object") {
+        setModelEvolution(data.evolution);
+      }
+      if (Array.isArray(data?.models)) {
         const dynamicChoices = data.models
-          .filter((m: any) => m?.provider === "gemini" && Array.isArray(m.supportedOperations) && m.supportedOperations.includes("text"))
+          .filter(
+            (m: any) =>
+              m?.provider === "gemini" &&
+              Array.isArray(m.supportedOperations) &&
+              m.supportedOperations.includes("text")
+          )
           .slice(0, 6)
           .map((m: any) => ({
             id: String(m.actualModelId),
@@ -198,12 +229,18 @@ export const EvolutionHUD: React.FC<EvolutionHUDProps> = ({
         if (dynamicChoices.length > 0) {
           setModelChoices(dynamicChoices);
         }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+      }
+    } catch {
+      setCatalogSyncError("Could not reach live model catalog");
+      setCatalogStatus("UNAVAILABLE");
+    } finally {
+      setCatalogSyncing(false);
+    }
   }, []);
+
+  useEffect(() => {
+    syncModelCatalog(false);
+  }, [syncModelCatalog]);
 
   return (
     <div className="p-4 sm:p-6 w-full max-w-7xl mx-auto space-y-6 min-w-0">
@@ -372,6 +409,92 @@ export const EvolutionHUD: React.FC<EvolutionHUDProps> = ({
               ))}
             </div>
           </div>
+        </div>
+
+        {/* Live AI Model Auto-Evolution */}
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
+              <div className="min-w-0">
+                <span className="font-bold text-slate-800 dark:text-slate-200">
+                  Live AI Model Auto-Evolution
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Automatically checks Google’s live model catalog every{" "}
+                  {modelEvolution ? Math.round(modelEvolution.autoRefreshIntervalMs / 60_000) : 5}{" "}
+                  minutes to detect newly released models.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => syncModelCatalog(true)}
+              disabled={catalogSyncing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${catalogSyncing ? "animate-spin" : ""}`} />
+              <span>{catalogSyncing ? "Syncing..." : "Sync Latest Models"}</span>
+            </button>
+          </div>
+
+          {catalogSyncError && (
+            <p className="text-[11px] text-rose-600 dark:text-rose-400">{catalogSyncError}</p>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
+            <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] text-slate-500">Catalog Status</div>
+              <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5 truncate">
+                {catalogStatus.replace("_", " ")}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] text-slate-500">Live Verified Models</div>
+              <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                {modelEvolution ? `${modelEvolution.verifiedLiveCount} / ${modelEvolution.totalCatalogModels}` : "—"}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] text-slate-500">Newly Discovered</div>
+              <div className="font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {modelEvolution ? modelEvolution.newlyDiscoveredModels.length : 0}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] text-slate-500">Latest Frontier Model</div>
+              {modelEvolution?.latestFrontierModelId ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectPreferredModel?.(modelEvolution.latestFrontierModelId!)}
+                  className="font-mono font-bold text-cyan-600 dark:text-cyan-400 hover:underline mt-0.5 truncate max-w-full text-left"
+                  title={`Use ${modelEvolution.latestFrontierModelId}`}
+                >
+                  {modelEvolution.latestFrontierModelId}
+                </button>
+              ) : (
+                <div className="font-bold text-slate-500 mt-0.5">—</div>
+              )}
+            </div>
+          </div>
+
+          {modelEvolution && modelEvolution.newlyDiscoveredModels.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                New from live catalog:
+              </span>
+              {modelEvolution.newlyDiscoveredModels.slice(0, 8).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onSelectPreferredModel?.(id)}
+                  className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] hover:bg-emerald-500/20 transition"
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Live Session API Usage & Latency Breakdown */}

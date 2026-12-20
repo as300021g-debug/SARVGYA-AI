@@ -45,14 +45,24 @@ import type {
   WorkflowDefinition,
 } from "./types.ts";
 
-const genai = new GoogleGenAI({
-  apiKey: getSanitizedGeminiApiKey(),
-  apiVersion: "v1beta",
-  httpOptions: {
-    timeout: 12000,
-    headers: { "User-Agent": "aistudio-build" },
-  },
-});
+let cachedGenaiClient: GoogleGenAI | null = null;
+let cachedGenaiKey = "";
+
+function getGenaiClient(): GoogleGenAI {
+  const key = getSanitizedGeminiApiKey();
+  if (!cachedGenaiClient || cachedGenaiKey !== key) {
+    cachedGenaiKey = key;
+    cachedGenaiClient = new GoogleGenAI({
+      apiKey: key,
+      apiVersion: "v1beta",
+      httpOptions: {
+        timeout: 12000,
+        headers: { "User-Agent": "aistudio-build" },
+      },
+    });
+  }
+  return cachedGenaiClient;
+}
 
 const ACTION_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
@@ -183,7 +193,7 @@ async function callGeminiSafe(params: {
         : getModelTimeoutMs(model, params.timeoutMs);
     try {
       const resp = await withTimeout(
-        genai.models.generateContent({
+        getGenaiClient().models.generateContent({
           model,
           contents: params.contents,
           ...(cfg ? { config: cfg } : {}),

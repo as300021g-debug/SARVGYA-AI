@@ -211,6 +211,7 @@ import { validateApiKeyValue } from "./src/lib/envConfigUtils.ts";
 import {
   getCachedCatalogModels,
   getCatalogMeta,
+  getModelEvolutionSummary,
   isVerifiedCatalogModelId,
   refreshGeminiCatalog,
   resolveRequestedModel,
@@ -957,6 +958,7 @@ app.get("/api/models/catalog", async (req: Request, res: Response) => {
       catalogStatus: catalog.catalogStatus,
       rawCatalogVerified: catalog.rawCatalogVerified,
       catalogError: catalog.lastError,
+      evolution: getModelEvolutionSummary(),
       models: catalog.models,
       externalProviders: {
         openai: {
