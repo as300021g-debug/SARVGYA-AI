@@ -44,6 +44,58 @@ function parseCelesTrakEpochMs(epochStr: string): number {
 }
 
 /**
+ * Converts a standard NORAD 2-line TLE record (such as tle.ivanstanojevic.me JSON)
+ * into a CelesTrakGP object suitable for Keplerian orbital propagation.
+ */
+export function parseTleToCelesTrakGP(input: {
+  satelliteId?: number;
+  name?: string;
+  date?: string;
+  line1?: string;
+  line2?: string;
+}): CelesTrakGP | null {
+  const line2 = String(input?.line2 || "").trim();
+  const epoch = String(input?.date || "").trim();
+  if (!line2.startsWith("2 ") || line2.length < 63 || !epoch) return null;
+  if (!Number.isFinite(parseCelesTrakEpochMs(epoch))) return null;
+
+  const inclination = parseFloat(line2.slice(8, 16).trim());
+  const raan = parseFloat(line2.slice(17, 25).trim());
+  const eccDigits = line2.slice(26, 33).trim();
+  const eccentricity = /^\d+$/.test(eccDigits) ? parseFloat(`0.${eccDigits}`) : NaN;
+  const argPericenter = parseFloat(line2.slice(34, 42).trim());
+  const meanAnomaly = parseFloat(line2.slice(43, 51).trim());
+  const meanMotion = parseFloat(line2.slice(52, 63).trim());
+  const catnrRaw = Number(input?.satelliteId ?? line2.slice(2, 7).trim());
+
+  if (
+    !Number.isFinite(inclination) ||
+    !Number.isFinite(raan) ||
+    !Number.isFinite(eccentricity) ||
+    !Number.isFinite(argPericenter) ||
+    !Number.isFinite(meanAnomaly) ||
+    !Number.isFinite(meanMotion) ||
+    meanMotion <= 0 ||
+    eccentricity < 0 ||
+    eccentricity >= 1
+  ) {
+    return null;
+  }
+
+  return {
+    OBJECT_NAME: String(input?.name || `NORAD ${catnrRaw}`).trim(),
+    NORAD_CAT_ID: Number.isFinite(catnrRaw) && catnrRaw > 0 ? catnrRaw : undefined,
+    EPOCH: epoch,
+    MEAN_MOTION: meanMotion,
+    ECCENTRICITY: eccentricity,
+    INCLINATION: inclination,
+    RA_OF_ASC_NODE: raan,
+    ARG_OF_PERICENTER: argPericenter,
+    MEAN_ANOMALY: meanAnomaly,
+  };
+}
+
+/**
  * Greenwich Mean Sidereal Time (radians) from Unix epoch ms.
  */
 export function computeGmstRadians(timeMs: number): number {

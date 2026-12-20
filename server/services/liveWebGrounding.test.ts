@@ -8,6 +8,7 @@ import {
   parsePhotonPlaces,
   parseWikipediaGeoPlaces,
   parseWikipediaSearchGeoPlaces,
+  shouldSkipWikipediaForNewsQuery,
   shouldUseSearchGrounding,
 } from "./liveWebGrounding.ts";
 import { extractSearchSubQueries, extractWeatherLocationQuery, stripHtml } from "./telemetryFetcher.ts";
@@ -173,6 +174,13 @@ test("detectFinancialTicker avoids false positives on Google Search prompts whil
   assert.equal(detectFinancialTicker("What is the Google stock price today?"), "GOOGL");
   assert.equal(detectFinancialTicker("Check $AAPL earnings outlook"), "AAPL");
   assert.equal(detectFinancialTicker("Bitcoin price live"), "BTC-USD");
+});
+
+test("shouldSkipWikipediaForNewsQuery skips encyclopedia extracts for breaking news and live deal/coupon queries", () => {
+  assert.equal(shouldSkipWikipediaForNewsQuery("Summarize the top breaking news headlines today"), true);
+  assert.equal(shouldSkipWikipediaForNewsQuery("Search for currently active promotions, retail pricing, and verified discount listings for iPhone 16"), true);
+  assert.equal(shouldSkipWikipediaForNewsQuery("Who is Albert Einstein?"), false);
+  assert.equal(shouldSkipWikipediaForNewsQuery("History of quantum mechanics"), false);
 });
 
 

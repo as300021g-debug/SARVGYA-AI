@@ -461,7 +461,7 @@ export async function fetchPubMedSummary(query: string): Promise<{
   sources: LiveSource[];
 }> {
   try {
-    const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=4&sort=relevance&retmode=json`;
+    const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=4&sort=pub+date&retmode=json`;
     const searchRes = await fetch(searchUrl, { signal: AbortSignal.timeout(3000) });
     if (!searchRes.ok) return { articles: [], sources: [] };
     const searchData: any = await searchRes.json();

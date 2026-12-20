@@ -11,6 +11,7 @@ import {
   type PropagatedSatellite,
   inferOriginFromCallsign,
   parseAdsbExchangeStylePayload,
+  parseTleToCelesTrakGP,
   propagateKeplerianGP,
 } from "./orbitalPropagator.ts";
 import { getLiveStockQuote } from "./telemetryFetcher.ts";
@@ -396,7 +397,7 @@ export async function getLiveISSTelemetry(): Promise<ISSOrbitTelemetry> {
     if (Date.now() - lastIssFailAt >= ISS_FAIL_BACKOFF_MS) {
       try {
         const res = await fetch("https://api.wheretheiss.at/v1/satellites/25544", {
-          signal: AbortSignal.timeout(4500),
+          signal: AbortSignal.timeout(6000),
           headers: { "User-Agent": "SARVAGYA-AI/2.0" },
         });
 
@@ -527,23 +528,42 @@ export async function fetchCelesTrakSatellites(catnrs: number[]): Promise<Propag
         try {
           const url = `https://celestrak.org/NORAD/elements/gp.php?CATNR=${catnr}&FORMAT=json`;
           const res = await fetch(url, {
-            signal: AbortSignal.timeout(5000),
+            signal: AbortSignal.timeout(3500),
             headers: { "User-Agent": "SARVAGYA-AI/2.0" },
           });
-          if (!res.ok) {
-            celestrakFailMap.set(catnr, Date.now());
-            return;
-          }
-          const arr = await res.json();
-          if (Array.isArray(arr) && arr[0]?.EPOCH) {
-            celestrakGpCache.set(catnr, { gp: arr[0], fetchedAt: Date.now() });
-            celestrakFailMap.delete(catnr);
-          } else {
-            celestrakFailMap.set(catnr, Date.now());
+          if (res.ok) {
+            const arr = await res.json();
+            if (Array.isArray(arr) && arr[0]?.EPOCH) {
+              celestrakGpCache.set(catnr, { gp: arr[0], fetchedAt: Date.now() });
+              celestrakFailMap.delete(catnr);
+              return;
+            }
           }
         } catch {
-          celestrakFailMap.set(catnr, Date.now());
+          // Fall through to live HTTPS TLE mirror below
         }
+
+        // Live HTTPS TLE backup (tle.ivanstanojevic.me) when CelesTrak is slow or blocked
+        try {
+          const tleUrl = `https://tle.ivanstanojevic.me/api/tle/${catnr}`;
+          const tleRes = await fetch(tleUrl, {
+            signal: AbortSignal.timeout(4000),
+            headers: { "User-Agent": "SARVAGYA-AI/2.0" },
+          });
+          if (tleRes.ok) {
+            const tleJson = await tleRes.json();
+            const gp = parseTleToCelesTrakGP(tleJson);
+            if (gp) {
+              celestrakGpCache.set(catnr, { gp, fetchedAt: Date.now() });
+              celestrakFailMap.delete(catnr);
+              return;
+            }
+          }
+        } catch {
+          // Mark failed only when both live orbital sources fail
+        }
+
+        celestrakFailMap.set(catnr, Date.now());
       })
     );
   }

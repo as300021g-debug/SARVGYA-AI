@@ -386,11 +386,11 @@ export class AssistantManager {
   }> {
     const timestamp = new Date().toISOString();
     const [weatherRes, marketRes, quakesRes, fxCryptoRes, spaceWxRes] = await Promise.allSettled([
-      withTimeout(getLiveOpenMeteoWeather(latitude, longitude), 3500, "BRIEFING_WEATHER_TIMEOUT"),
-      withTimeout(getLiveStockQuote("^NSEI"), 3500, "BRIEFING_MARKET_TIMEOUT"),
-      withTimeout(fetchLiveEarthquakes(), 3500, "BRIEFING_QUAKES_TIMEOUT"),
-      withTimeout(fetchLiveForexAndCrypto(), 3500, "BRIEFING_FX_TIMEOUT"),
-      withTimeout(fetchNoaaSpaceWeather(), 3500, "BRIEFING_SW_TIMEOUT"),
+      withTimeout(getLiveOpenMeteoWeather(latitude, longitude), 7500, "BRIEFING_WEATHER_TIMEOUT"),
+      withTimeout(getLiveStockQuote("^NSEI"), 7500, "BRIEFING_MARKET_TIMEOUT"),
+      withTimeout(fetchLiveEarthquakes(), 7500, "BRIEFING_QUAKES_TIMEOUT"),
+      withTimeout(fetchLiveForexAndCrypto(), 7500, "BRIEFING_FX_TIMEOUT"),
+      withTimeout(fetchNoaaSpaceWeather(), 7500, "BRIEFING_SW_TIMEOUT"),
     ]);
 
     const weather =
@@ -456,19 +456,23 @@ export class AssistantManager {
             ? latestNews.map((n, i) => `${i + 1}. ${n.title} [${n.source}]`).join("\n")
             : "No cached RSS headlines yet.";
 
+        const quakesSummary =
+          quakesRes.status === "fulfilled"
+            ? `${worldPulse.earthquakeCount24h} USGS M2.5+ quakes (24h)`
+            : "Live USGS earthquake feed unavailable";
         const aiBrief = await withTimeout(
           executeGroundedQuery({
             prompt: `Synthesize a crisp 2-3 sentence executive briefing based strictly on this live snapshot (do NOT invent any numbers):
 - Weather at (${latitude.toFixed(2)}, ${longitude.toFixed(2)}): ${tempSummary}
 - Market: ${marketSummaryStr}${worldPulse.usdInr ? `, USD/INR ${worldPulse.usdInr.toFixed(2)}` : ""}${worldPulse.btcUsd ? `, BTC $${worldPulse.btcUsd}` : ""}
-- Global Telemetry: ${worldPulse.earthquakeCount24h} USGS M2.5+ quakes (24h), NOAA Kp=${worldPulse.kpIndex ?? "N/A"}
+- Global Telemetry: ${quakesSummary}, NOAA Kp=${worldPulse.kpIndex ?? "N/A"}
 - Pending Reminders: ${pending.length}
 - Live News Headlines:\n${headlinesDigest}`,
             preferredModel: PRIMARY_GEMINI_MODEL,
             enableNativeSearch: false,
             systemInstruction: "You are SARVAGYA Executive Briefing Engine. Deliver a tight, factual 2-3 sentence daily summary strictly citing provided live metrics.",
           }),
-          4500,
+          7000,
           "BRIEFING_AI_TIMEOUT"
         );
         if (aiBrief?.reply) {

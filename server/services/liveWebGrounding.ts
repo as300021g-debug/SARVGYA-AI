@@ -176,8 +176,9 @@ export function shouldSkipWikipediaForNewsQuery(query: string): boolean {
   const q = String(query || "").trim();
   if (!q) return false;
   const asksBreakingNews = /\b(breaking|headline|headlines|top news|latest news|news digest|summarize the top|worldwide news)\b/i.test(q);
+  const asksLiveDealsOrPrices = /\b(actively|currently active|promo code|coupon|coupons|discount listings|cashback|bank card offer|seasonal sales|retail pricing|deal search|best deals)\b/i.test(q);
   const asksEntityBio = /\b(who is|biography|history of|definition of|what is a)\b/i.test(q);
-  return asksBreakingNews && !asksEntityBio;
+  return (asksBreakingNews || asksLiveDealsOrPrices) && !asksEntityBio;
 }
 
 /**

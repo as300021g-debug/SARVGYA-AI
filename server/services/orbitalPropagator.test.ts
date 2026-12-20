@@ -4,6 +4,7 @@ import {
   computeGmstRadians,
   inferOriginFromCallsign,
   parseAdsbExchangeStylePayload,
+  parseTleToCelesTrakGP,
   propagateKeplerianGP,
   type CelesTrakGP,
 } from "./orbitalPropagator.ts";
@@ -109,4 +110,28 @@ test("parseAdsbExchangeStylePayload normalizes adsb.fi aircraft arrays and carri
 
   assert.equal(inferOriginFromCallsign("UNKNOWN", "VT-XYZ"), "India");
   assert.equal(inferOriginFromCallsign("UAE512", "A6-EUN"), "UAE (Emirates)");
+});
+
+test("parseTleToCelesTrakGP parses valid NORAD TLE JSON into propagatable GP elements and rejects invalid input", () => {
+  const gp = parseTleToCelesTrakGP({
+    satelliteId: 48274,
+    name: "CSS [Segment 28]",
+    date: "2026-12-20T06:00:00+00:00",
+    line1: "1 48274C 21035A   26354.25000000  .00046392  00000+0  56720-3 0   281",
+    line2: "2 48274  41.4691 243.9057 0005720 129.2240 120.5000 15.59500000  1234",
+  });
+  assert.ok(gp !== null);
+  assert.equal(gp.NORAD_CAT_ID, 48274);
+  assert.equal(gp.OBJECT_NAME, "CSS [Segment 28]");
+  assert.equal(gp.INCLINATION, 41.4691);
+  assert.equal(gp.RA_OF_ASC_NODE, 243.9057);
+  assert.equal(gp.ECCENTRICITY, 0.000572);
+  assert.equal(gp.MEAN_MOTION, 15.595);
+
+  const sat = propagateKeplerianGP(gp, Date.parse("2026-12-20T07:00:00Z"));
+  assert.ok(sat !== null);
+  assert.ok(sat.altitudeKm >= 340 && sat.altitudeKm <= 450, `unexpected Tiangong altitude: ${sat.altitudeKm}`);
+
+  assert.equal(parseTleToCelesTrakGP({ line2: "invalid", date: "2026-12-20T06:00:00Z" }), null);
+  assert.equal(parseTleToCelesTrakGP({ line2: "2 48274  41.4691 243.9057 0005720 129.2240 120.5000 15.59500000  1234", date: "" }), null);
 });

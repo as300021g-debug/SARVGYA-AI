@@ -10,6 +10,16 @@ import * as path from "path";
 import * as crypto from "crypto";
 import { stripHtml } from "./telemetryFetcher.js";
 
+function decodeRssLink(raw: string): string {
+  return String(raw || "")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .trim();
+}
+
 export interface KnowledgeArticle {
   id: string; // SHA-256 hash
   title: string;
@@ -133,6 +143,7 @@ export class KnowledgeCollectorService {
               this.articles.set(item.id, {
                 ...item,
                 title: stripHtml(item.title || ""),
+                link: decodeRssLink(item.link || ""),
                 summary: stripHtml(item.summary || "").slice(0, 300).trim(),
               });
             }
@@ -170,9 +181,9 @@ export class KnowledgeCollectorService {
       const titleMatch = /<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i.exec(itemContent);
       const title = titleMatch ? stripHtml(titleMatch[1]) : "";
 
-      // Extract link
+      // Extract link (decode XML/HTML entities like &amp; in query params)
       const linkMatch = /<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i.exec(itemContent);
-      const link = linkMatch ? linkMatch[1].trim() : "";
+      const link = linkMatch ? decodeRssLink(linkMatch[1].trim()) : "";
 
       // Extract pubDate
       const pubDateMatch = /<pubDate>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/pubDate>/i.exec(itemContent);
