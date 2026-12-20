@@ -23,6 +23,7 @@ import {
   clearApiUsageTelemetry,
   ApiUsageSummary,
 } from "../lib/usageTracker";
+import { FrontierAIObservatory } from "./visual/FrontierAIObservatory.tsx";
 
 interface EvolutionHUDProps {
   profile: UserProfile;
@@ -743,6 +744,12 @@ export const EvolutionHUD: React.FC<EvolutionHUDProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Frontier AI Observatory: ANI -> AGI -> ASI & Singleton vs Multipolar Race */}
+      <FrontierAIObservatory
+        liveGeminiModelCount={modelEvolution?.verifiedLiveCount ?? 0}
+        latestFrontierModelId={modelEvolution?.latestFrontierModelId ?? null}
+      />
     </div>
   );
 };
