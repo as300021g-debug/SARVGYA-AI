@@ -68,19 +68,19 @@ export async function handleFullSystemOrchestration(req: Request, res: Response)
     if (category === "all_in_one" || category === "gemini_family") {
       tasks = [
         queueSlot("Gemini 4 Hydrogen", "google/gemini-4-hydrogen", "Google DeepMind · Frontier Reasoning & Search", () =>
-          llmKeyManager.executeGeminiArgon(cleanPrompt)
+          llmKeyManager.executeGemini4Hydrogen(cleanPrompt)
         ),
-        queueSlot("Gemini 3.1 Flash-Lite", "google/gemini-3.1-flash-lite", "Google DeepMind · Balanced Grounded Search", () =>
-          llmKeyManager.executeGemini4Carbon(cleanPrompt)
+        queueSlot("Gemini 4 Neon", "google/gemini-4-neon", "Google DeepMind · STEM, Code & Reasoning", () =>
+          llmKeyManager.executeGemini4Neon(cleanPrompt)
+        ),
+        queueSlot("Gemini 4 Argon", "google/gemini-4-argon", "Google DeepMind · Multimodal & Search", () =>
+          llmKeyManager.executeGeminiArgon(cleanPrompt)
         ),
         queueSlot("Gemini 3 Flash Preview", "google/gemini-3-flash-preview", "Google DeepMind · Next-Gen Flash", () =>
           llmKeyManager.executeGemini38Flash(cleanPrompt)
         ),
-        queueSlot("Gemini 3.5 Flash-Lite", "google/gemini-3.5-flash-lite", "Google DeepMind · High-Throughput STEM", () =>
-          llmKeyManager.executeGemini35FlashLite(cleanPrompt)
-        ),
-        queueSlot("Gemini Flash-Lite Latest", "google/gemini-flash-lite-latest", "Google DeepMind · Low-Latency Search Engine", () =>
-          llmKeyManager.executeGeminiFlash(cleanPrompt)
+        queueSlot("Gemini 3.1 Flash-Lite", "google/gemini-3.1-flash-lite", "Google DeepMind · Balanced Grounded Search", () =>
+          llmKeyManager.executeGemini4Carbon(cleanPrompt)
         ),
       ];
     } else if (category === "gpt_family") {
@@ -165,13 +165,13 @@ export async function handleFullSystemOrchestration(req: Request, res: Response)
     } else if (category === "benchmark_champions" || category === "frontier") {
       tasks = [
         queueSlot("Gemini 4 Hydrogen", "google/gemini-4-hydrogen", "Google DeepMind (Live Configured)", () =>
+          llmKeyManager.executeGemini4Hydrogen(cleanPrompt)
+        ),
+        queueSlot("Gemini 4 Neon", "google/gemini-4-neon", "Google DeepMind (Live Configured)", () =>
+          llmKeyManager.executeGemini4Neon(cleanPrompt)
+        ),
+        queueSlot("Gemini 4 Argon", "google/gemini-4-argon", "Google DeepMind (Live Configured)", () =>
           llmKeyManager.executeGeminiArgon(cleanPrompt)
-        ),
-        queueSlot("Gemini 3 Flash Preview", "google/gemini-3-flash-preview", "Google DeepMind (Live Configured)", () =>
-          llmKeyManager.executeGemini38Flash(cleanPrompt)
-        ),
-        queueSlot("Gemini 3.1 Flash-Lite", "google/gemini-3.1-flash-lite", "Google DeepMind (Live Configured)", () =>
-          llmKeyManager.executeGemini4Carbon(cleanPrompt)
         ),
         hasAnthropic || allowFallback
           ? queueSlot("Claude Sonnet 4", "anthropic/claude-sonnet-4-20250514", "Anthropic", () =>

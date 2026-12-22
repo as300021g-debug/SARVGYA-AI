@@ -634,15 +634,77 @@ class LLMKeyManager {
   }
 
   /**
-   * Execute Google DeepMind Gemini 4 Hydrogen (Frontier Multimodal & Architecture)
+   * Execute Google DeepMind Gemini 4 Argon (Live Multimodal & Reasoning)
    */
   public async executeGeminiArgon(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
+        "gemini-4-argon",
+        prompt,
+        "You are Google Gemini 4 Argon within SARVAGYA AI. Multimodal frontier model with live Google Search grounding.",
+        true
+      );
+      return {
+        text: res.text,
+        success: true,
+        latencyMs: Date.now() - start,
+        mode: "live_gemini_4_argon",
+        model: res.modelUsed,
+        sources: res.sources,
+      };
+    } catch (err: any) {
+      return {
+        text: "Gemini 4 Argon: " + (err.message || String(err)),
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "gemini_error",
+        model: "gemini-4-argon",
+      };
+    }
+  }
+
+  /**
+   * Execute Google DeepMind Gemini 4 Neon (Live STEM, Coding & Reasoning)
+   */
+  public async executeGemini4Neon(prompt: string): Promise<ModelExecutionResult> {
+    const start = Date.now();
+    try {
+      const res = await this.safeGenerate(
+        "gemini-4-neon",
+        prompt,
+        "You are Google Gemini 4 Neon within SARVAGYA AI. Focus on analytical reasoning, STEM, coding, and live Google Search grounding.",
+        true
+      );
+      return {
+        text: res.text,
+        success: true,
+        latencyMs: Date.now() - start,
+        mode: "live_gemini_4_neon",
+        model: res.modelUsed,
+        sources: res.sources,
+      };
+    } catch (err: any) {
+      return {
+        text: "Gemini 4 Neon: " + (err.message || String(err)),
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "gemini_error",
+        model: "gemini-4-neon",
+      };
+    }
+  }
+
+  /**
+   * Execute Google DeepMind Gemini 4 Hydrogen (Frontier Multimodal & Architecture)
+   */
+  public async executeGemini4Hydrogen(prompt: string): Promise<ModelExecutionResult> {
+    const start = Date.now();
+    try {
+      const res = await this.safeGenerate(
         "gemini-4-hydrogen",
         prompt,
-        "You are Google Gemini 4 Hydrogen within SARVAGYA AI. Flagship high-capability multimodal model for deep scientific reasoning, software architecture, and live Google Search grounding.",
+        "You are Google Gemini 4 Hydrogen within SARVAGYA AI. High-capability multimodal model for scientific reasoning, software architecture, and live Google Search grounding.",
         true
       );
       return {

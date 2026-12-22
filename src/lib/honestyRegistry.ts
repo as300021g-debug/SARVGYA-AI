@@ -75,7 +75,7 @@ export function sanitizeLegacyModelId(rawModel?: string | null): string {
   if (lower === "gemini-2.5-flash" || lower === "gemini-3.1-flash") {
     return "gemini-3-flash-preview";
   }
-  if (lower === "gemini-2.5-pro" || lower === "gemini-4-argon") {
+  if (lower === "gemini-2.5-pro") {
     return "gemini-3.1-pro-preview";
   }
   if (lower === "gpt-6-astra" || lower === "gpt-6-sol" || lower === "gpt-6-1-terra") return "gpt-4o";
