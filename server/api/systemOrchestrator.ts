@@ -76,11 +76,11 @@ export async function handleFullSystemOrchestration(req: Request, res: Response)
         queueSlot("Gemini 4 Argon", "google/gemini-4-argon", "Google DeepMind · Multimodal & Search", () =>
           llmKeyManager.executeGeminiArgon(cleanPrompt)
         ),
-        queueSlot("Gemini 3 Flash Preview", "google/gemini-3-flash-preview", "Google DeepMind · Next-Gen Flash", () =>
-          llmKeyManager.executeGemini38Flash(cleanPrompt)
-        ),
-        queueSlot("Gemini 3.1 Flash-Lite", "google/gemini-3.1-flash-lite", "Google DeepMind · Balanced Grounded Search", () =>
+        queueSlot("Gemini 4 Carbon", "google/gemini-4-carbon", "Google DeepMind · Deep Reasoning & Search", () =>
           llmKeyManager.executeGemini4Carbon(cleanPrompt)
+        ),
+        queueSlot("Gemini 4 Helium", "google/gemini-4-helium", "Google DeepMind · Balanced Synthesis & Search", () =>
+          llmKeyManager.executeGemini4Helium(cleanPrompt)
         ),
       ];
     } else if (category === "gpt_family") {

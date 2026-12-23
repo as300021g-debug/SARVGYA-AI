@@ -28,6 +28,7 @@ test("sanitizeLegacyModelId migrates retired legacy labels cleanly to verified m
   assert.equal(sanitizeLegacyModelId("gemini-4-neon"), "gemini-4-neon");
   assert.equal(sanitizeLegacyModelId("gemini-4-argon"), "gemini-4-argon");
   assert.equal(sanitizeLegacyModelId("gemini-4-carbon"), "gemini-4-carbon");
+  assert.equal(sanitizeLegacyModelId("gemini-4-helium"), "gemini-4-helium");
   assert.equal(sanitizeLegacyModelId("gemini-3.1-flash-lite"), "gemini-3.1-flash-lite");
   assert.equal(sanitizeLegacyModelId("gpt-6-astra"), "gpt-4o");
   assert.equal(sanitizeLegacyModelId("claude-fable-5-2"), "claude-sonnet-4-20250514");

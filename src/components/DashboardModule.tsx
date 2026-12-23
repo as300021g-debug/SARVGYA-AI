@@ -584,7 +584,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                         Direct navigation to every specialized SARVAGYA laboratory and workspace.
                       </p>
                     </div>
-                    <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0 whitespace-nowrap">
                       {quickModules.length} Modules
                     </span>
                   </div>

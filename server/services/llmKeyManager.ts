@@ -531,15 +531,77 @@ class LLMKeyManager {
   }
 
   /**
-   * Execute Google Gemini 3.1 Flash-Lite — Fast Search-Grounded Reasoning Profile
+   * Execute Google Gemini 4 Carbon (Live Deep Reasoning & Search Grounding)
    */
   public async executeGemini4Carbon(prompt: string): Promise<ModelExecutionResult> {
     const start = Date.now();
     try {
       const res = await this.safeGenerate(
+        "gemini-4-carbon",
+        prompt,
+        "You are Google Gemini 4 Carbon within SARVAGYA AI. Focus on deep reasoning, STEM rigor, and multimodal analysis with live Google Search grounding. Deliver clear, empirically anchored insights.",
+        true
+      );
+      return {
+        text: res.text,
+        success: true,
+        latencyMs: Date.now() - start,
+        mode: "live_gemini_4_carbon",
+        model: res.modelUsed,
+        sources: res.sources,
+      };
+    } catch (err: any) {
+      return {
+        text: "Gemini 4 Carbon: " + (err.message || String(err)),
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "gemini_error",
+        model: "gemini-4-carbon",
+      };
+    }
+  }
+
+  /**
+   * Execute Google Gemini 4 Helium (Live High-Output General & Search Grounding)
+   */
+  public async executeGemini4Helium(prompt: string): Promise<ModelExecutionResult> {
+    const start = Date.now();
+    try {
+      const res = await this.safeGenerate(
+        "gemini-4-helium",
+        prompt,
+        "You are Google Gemini 4 Helium within SARVAGYA AI. Focus on clear, balanced synthesis, long-form answers, and live Google Search grounding.",
+        true
+      );
+      return {
+        text: res.text,
+        success: true,
+        latencyMs: Date.now() - start,
+        mode: "live_gemini_4_helium",
+        model: res.modelUsed,
+        sources: res.sources,
+      };
+    } catch (err: any) {
+      return {
+        text: "Gemini 4 Helium: " + (err.message || String(err)),
+        success: false,
+        latencyMs: Date.now() - start,
+        mode: "gemini_error",
+        model: "gemini-4-helium",
+      };
+    }
+  }
+
+  /**
+   * Execute Google Gemini 3.1 Flash-Lite — Fast Search-Grounded Reasoning Profile
+   */
+  public async executeGemini31FlashLite(prompt: string): Promise<ModelExecutionResult> {
+    const start = Date.now();
+    try {
+      const res = await this.safeGenerate(
         "gemini-3.1-flash-lite",
         prompt,
-        "You are Google Gemini 3.1 Flash-Lite within SARVAGYA AI. Focus on balanced reasoning, STEM rigor, and multimodal capabilities with live Google Search grounding. Deliver clear, empirically anchored insights.",
+        "You are Google Gemini 3.1 Flash-Lite within SARVAGYA AI. Focus on fast, balanced reasoning with live Google Search grounding.",
         true
       );
       return {

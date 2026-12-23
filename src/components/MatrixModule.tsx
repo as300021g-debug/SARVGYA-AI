@@ -361,7 +361,7 @@ export const MatrixModule: React.FC = () => {
           }`}
         >
           <Zap className="w-3.5 h-3.5 text-cyan-500" />
-          <span>Gemini Ensemble (4 Hydrogen • 3.1 Pro • 3.5 Flash-Lite • 3 Flash Preview)</span>
+          <span>Gemini 4 Ensemble (Hydrogen • Neon • Argon • Carbon • Helium)</span>
         </button>
 
         <button
