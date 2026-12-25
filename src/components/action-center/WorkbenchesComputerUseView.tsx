@@ -90,7 +90,7 @@ export const WorkbenchesComputerUseView: React.FC<Props> = ({
   const [runningBench, setRunningBench] = useState(false);
 
   // Computer Use Safe Inspector state
-  const [targetUrl, setTargetUrl] = useState("https://example.com");
+  const [targetUrl, setTargetUrl] = useState("");
   const [inspecting, setInspecting] = useState(false);
   const [inspectReport, setInspectReport] = useState<any>(null);
   const [inspectError, setInspectError] = useState<string | null>(null);

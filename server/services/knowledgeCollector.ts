@@ -89,6 +89,36 @@ const RSS_FEEDS: Array<{ url: string; source: string; category: KnowledgeArticle
     source: "arXiv AI Research",
     category: "ai",
   },
+  {
+    url: "https://www.aljazeera.com/xml/rss/all.xml",
+    source: "Al Jazeera World",
+    category: "world",
+  },
+  {
+    url: "https://www.thehindu.com/news/national/feeder/default.rss",
+    source: "The Hindu National",
+    category: "general",
+  },
+  {
+    url: "https://feeds.feedburner.com/ndtvnews-top-stories",
+    source: "NDTV Top Stories",
+    category: "general",
+  },
+  {
+    url: "https://www.esa.int/rssfeed/TopNews",
+    source: "ESA Space News",
+    category: "science",
+  },
+  {
+    url: "https://tools.cdc.gov/api/v2/resources/media/403372.rss",
+    source: "CDC Health Alerts",
+    category: "science",
+  },
+  {
+    url: "https://www.espncricinfo.com/rss/content/story/feeds/0.xml",
+    source: "ESPN Cricinfo",
+    category: "general",
+  },
 ];
 
 export class KnowledgeCollectorService {
@@ -242,9 +272,11 @@ export class KnowledgeCollectorService {
                   this.isDirty = true;
                 }
               }
+            } else {
+              console.warn(`[KnowledgeCollector] ${feed.source} returned HTTP ${res.status}`);
             }
           } catch (err: any) {
-            // Silently handle transient network dropouts with backoff
+            console.warn(`[KnowledgeCollector] ${feed.source} unreachable:`, err?.message || "timeout");
           } finally {
             clearTimeout(timeout);
           }

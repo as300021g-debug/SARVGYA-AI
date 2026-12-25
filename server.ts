@@ -629,6 +629,133 @@ app.get("/api/connectivity/usage", (_req: Request, res: Response) => {
   });
 });
 
+let livePulseCache: { data: any; fetchedAt: number } | null = null;
+const LIVE_PULSE_TTL_MS = 120_000;
+
+async function fetchJsonWithTimeout(url: string, timeoutMs = 5500): Promise<any> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  timer.unref?.();
+  try {
+    const r = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "SARVAGYA-AI/1.0 (+https://sarvgya-ai.onrender.com)",
+        Accept: "application/json",
+      },
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.get("/api/sources/live-pulse", async (req: Request, res: Response) => {
+  const force = req.query.refresh === "true";
+  if (!force && livePulseCache && Date.now() - livePulseCache.fetchedAt < LIVE_PULSE_TTL_MS) {
+    return res.json({ ...livePulseCache.data, cached: true });
+  }
+
+  const fetchedAt = new Date().toISOString();
+  const [fxRes, cryptoRes, spaceNewsRes, launchRes, hnTopRes] = await Promise.allSettled([
+    fetchJsonWithTimeout("https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR,EUR,GBP"),
+    fetchJsonWithTimeout(
+      "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd&include_24hr_change=true"
+    ),
+    fetchJsonWithTimeout("https://api.spaceflightnewsapi.net/v4/articles/?limit=2"),
+    fetchJsonWithTimeout("https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=1"),
+    fetchJsonWithTimeout("https://hacker-news.firebaseio.com/v0/topstories.json"),
+  ]);
+
+  let hnTopStory: { title: string; url: string; score: number } | null = null;
+  if (hnTopRes.status === "fulfilled" && Array.isArray(hnTopRes.value) && hnTopRes.value[0]) {
+    try {
+      const item = await fetchJsonWithTimeout(
+        `https://hacker-news.firebaseio.com/v0/item/${Number(hnTopRes.value[0])}.json`,
+        4000
+      );
+      if (item?.title) {
+        hnTopStory = {
+          title: String(item.title),
+          url: String(item.url || `https://news.ycombinator.com/item?id=${item.id}`),
+          score: Number(item.score || 0),
+        };
+      }
+    } catch {
+      hnTopStory = null;
+    }
+  }
+
+  const fx =
+    fxRes.status === "fulfilled" && fxRes.value?.rates
+      ? {
+          base: String(fxRes.value.base || "USD"),
+          date: String(fxRes.value.date || ""),
+          rates: fxRes.value.rates,
+          source: "ECB / Frankfurter",
+        }
+      : null;
+
+  const crypto =
+    cryptoRes.status === "fulfilled" && cryptoRes.value?.bitcoin
+      ? {
+          btcUsd: Number(cryptoRes.value.bitcoin.usd),
+          btc24h: Number(cryptoRes.value.bitcoin.usd_24h_change ?? 0),
+          ethUsd: Number(cryptoRes.value.ethereum?.usd ?? 0),
+          solUsd: Number(cryptoRes.value.solana?.usd ?? 0),
+          source: "CoinGecko",
+        }
+      : null;
+
+  const spaceHeadline =
+    spaceNewsRes.status === "fulfilled" && Array.isArray(spaceNewsRes.value?.results) && spaceNewsRes.value.results[0]
+      ? {
+          title: String(spaceNewsRes.value.results[0].title || ""),
+          url: String(spaceNewsRes.value.results[0].url || ""),
+          newsSite: String(spaceNewsRes.value.results[0].news_site || ""),
+          publishedAt: String(spaceNewsRes.value.results[0].published_at || ""),
+        }
+      : null;
+
+  const nextLaunch =
+    launchRes.status === "fulfilled" && Array.isArray(launchRes.value?.results) && launchRes.value.results[0]
+      ? {
+          name: String(launchRes.value.results[0].name || ""),
+          net: String(launchRes.value.results[0].net || ""),
+          provider: String(launchRes.value.results[0].launch_service_provider?.name || ""),
+          status: String(launchRes.value.results[0].status?.name || ""),
+        }
+      : null;
+
+  const collectorStatus = knowledgeCollector.getStatus();
+  const payload = {
+    success: true,
+    timestamp: fetchedAt,
+    cached: false,
+    fx,
+    crypto,
+    spaceHeadline,
+    nextLaunch,
+    hackerNewsTop: hnTopStory,
+    knowledgeCollector: {
+      totalArticles: collectorStatus.totalArticles,
+      activeFeedsCount: collectorStatus.activeFeedsCount,
+      lastPolledAt: collectorStatus.lastPolledAt,
+    },
+    errors: {
+      fx: fxRes.status === "rejected" ? String(fxRes.reason?.message || "FX unavailable") : null,
+      crypto: cryptoRes.status === "rejected" ? String(cryptoRes.reason?.message || "Crypto unavailable") : null,
+      spaceHeadline: spaceNewsRes.status === "rejected" ? String(spaceNewsRes.reason?.message || "Space news unavailable") : null,
+      nextLaunch: launchRes.status === "rejected" ? String(launchRes.reason?.message || "Launch schedule unavailable") : null,
+      hackerNews: hnTopRes.status === "rejected" ? String(hnTopRes.reason?.message || "HN unavailable") : null,
+    },
+  };
+
+  livePulseCache = { data: payload, fetchedAt: Date.now() };
+  return res.json(payload);
+});
+
 app.get("/api/google/storage/status", (_req: Request, res: Response) => {
   return res.json({
     success: true,

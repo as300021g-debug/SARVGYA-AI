@@ -901,7 +901,10 @@ export const SecurityIntegrationsModule: React.FC<SecurityIntegrationsModuleProp
               { id: "applicationInfrastructure", label: "App Infrastructure" },
               { id: "googleInfrastructure", label: "Google Ecosystem" },
               { id: "aiProviders", label: "AI Providers (6-Dim)" },
-              { id: "worldDataProviders", label: "World Data (12 Domains)" },
+              {
+                id: "worldDataProviders",
+                label: `World Data (${effectiveMonitorData?.sections?.worldDataProviders?.length ?? 18} Domains)`,
+              },
             ] as const
           ).map((tab) => (
             <button
@@ -931,7 +934,10 @@ export const SecurityIntegrationsModule: React.FC<SecurityIntegrationsModuleProp
                 { key: "applicationInfrastructure", title: "1. Application Infrastructure" },
                 { key: "googleInfrastructure", title: "2. Google Infrastructure & Ecosystem" },
                 { key: "aiProviders", title: "3. Multi-Provider AI (6-Dimension Runtime Verification)" },
-                { key: "worldDataProviders", title: "4. Real-World Data Providers (12 Domains)" },
+                {
+                  key: "worldDataProviders",
+                  title: `4. Real-World Data Providers (${effectiveMonitorData?.sections?.worldDataProviders?.length ?? 18} Domains)`,
+                },
               ] as const
             )
               .filter((sec) => monitorCategoryTab === "all" || monitorCategoryTab === sec.key)

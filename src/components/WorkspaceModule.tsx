@@ -306,13 +306,16 @@ export const WorkspaceModule: React.FC = () => {
           const idToken = await u.getIdToken();
           if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
         } catch {}
+        if (!u.email) {
+          throw new Error("Signed-in Firebase account has no email address available to sync.");
+        }
         const res = await fetch("/api/cloudsql/sync-user", {
           method: "POST",
           headers,
           body: JSON.stringify({
             uid: u.uid,
-            email: u.email || "user@example.com",
-            displayName: u.displayName || "Commander",
+            email: u.email,
+            displayName: u.displayName || "",
             photoUrl: u.photoURL || "",
           }),
         });

@@ -393,7 +393,7 @@ test("GCE-08 (Section 8H & SSRF): Storage diagnostics disclose non-durable fallb
     assert.equal(diag.durableAcrossMultiInstance, false);
     assert.equal(diag.backend, "local_ephemeral_container_fs");
     assert.ok(diag.warning?.includes("ephemeral"));
-    assert.equal(DATA_PROVIDER_REGISTRY.length, 12);
+    assert.equal(DATA_PROVIDER_REGISTRY.length, 18);
     const railPartner = DATA_PROVIDER_REGISTRY.find((d) => d.id === "indian_railways_live_api");
     assert.ok(railPartner);
     assert.equal(railPartner?.freshnessPolicy, "AUTH_SCOPED");

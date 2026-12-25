@@ -38,6 +38,7 @@ import {
   Briefcase,
 } from "lucide-react";
 import { SimpleMarkdownBlock } from "./SimpleMarkdownBlock";
+import { GlobalSourcesDirectoryPanel } from "./visual/GlobalSourcesDirectoryPanel";
 
 interface ExecutionResult {
   success: boolean;
@@ -54,7 +55,14 @@ interface ExecutionResult {
 
 export const UniversalHub: React.FC = () => {
   // Top-level Navigation Tabs
-  type HubTab = "assistants" | "categories" | "architectures" | "ecosystems" | "capabilities" | "edge_subsystems";
+  type HubTab =
+    | "assistants"
+    | "categories"
+    | "architectures"
+    | "ecosystems"
+    | "capabilities"
+    | "edge_subsystems"
+    | "global_directory";
   const [activeTab, setActiveTab] = useState<HubTab>("assistants");
 
   // --- 0. Universal Assistant Personas ---
@@ -74,13 +82,7 @@ export const UniversalHub: React.FC = () => {
   const [selectedPillar, setSelectedPillar] = useState<string>("data_science_rag");
   const [selectedSubFeature, setSelectedSubFeature] = useState<string>("rag_analysis");
   const [targetLanguage, setTargetLanguage] = useState<string>("TypeScript");
-  const [documentContent, setDocumentContent] = useState<string>(
-    `[DOCUMENT: AI STUDIO DISTRIBUTED ARCHITECTURE WHITEPAPER]
-Abstract: SARVAGYA AI utilizes a multi-model distributed gateway with dynamic model cascading across Gemini 4 Hydrogen, Gemini 3.5 Flash-Lite, and Gemini 3.1 Pro.
-Section 1. Grounding Latency: Real-time Google Search grounding operates with an average index resolution time of 420ms, extracting web citations and canonical URIs directly into candidate metadata.
-Section 2. Fault Tolerance: Rate-limiting codes (429 RESOURCE_EXHAUSTED) trigger an automatic non-blocking failover cascade to ensure zero-downtime availability.
-Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automotive clusters and Matter-over-Thread mesh nodes are normalized using JSON-LD schemas.`
-  );
+  const [documentContent, setDocumentContent] = useState<string>("");
 
   // --- 5. Edge Subsystems ---
   const [selectedDomain, setSelectedDomain] = useState<string>("mobile");
@@ -369,17 +371,17 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       id: "gemini",
       name: "Google DeepMind (Gemini Series)",
       developer: "Google DeepMind",
-      badge: "Gemini 4 Hydrogen • 3.5 Flash • 3.1 Pro",
+      badge: "Gemini 4 (Hydrogen • Neon • Argon • Carbon • Helium)",
       category: "Proprietary & Frontier Labs",
       color: "border-cyan-400 dark:border-cyan-500/50 bg-gradient-to-br from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/20",
       accent: "text-cyan-600 dark:text-cyan-400",
       icon: <Globe className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />,
       desc: "SARVAGYA's primary live execution engine runs server-side on Google Gemini with native Google Search grounding, multimodal vision/audio, and Imagen / Veo / Lyria synthesis.",
       flagships: [
-        "Gemini 4 Hydrogen & 3.1 Pro: Deep multi-step reasoning, STEM analysis & structured JSON",
-        "Gemini 3.5 Flash & 3 Flash Preview: Live Google Search grounded intelligence",
+        "Gemini 4 Hydrogen, Neon & Argon: Deep multi-step reasoning, STEM analysis & structured JSON",
+        "Gemini 4 Carbon & Helium: Fast live Google Search grounded synthesis & multimodal tasks",
         "Gemini Live Audio: Real-time duplex voice interaction",
-        "Gemini Flash-Lite: Sub-second responsive chat and classification",
+        "Gemini Flash-Lite: Low-latency responsive chat and classification",
         "Gemini Imaging & Media: Text-to-image, Veo motion, and Lyria audio orchestration",
         "Google Workspace Bridge: OAuth-authenticated Docs, Sheets, Gmail, and Calendar tools"
       ],
@@ -457,7 +459,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       color: "border-sky-400 dark:border-sky-500/50 bg-gradient-to-br from-sky-50 to-slate-50 dark:from-sky-950/30 dark:to-slate-950/20",
       accent: "text-sky-600 dark:text-sky-400",
       icon: <Radio className="w-5 h-5 text-sky-600 dark:text-sky-400" />,
-      desc: "xAI's Grok 3 models designed for real-time news synthesis and STEM reasoning. Inside SARVAGYA, Grok comparisons run through the orchestration bridge with grounded search fallback.",
+      desc: "xAI's Grok models designed for real-time news synthesis and STEM reasoning. Direct xAI API calls require XAI_API_KEY configured on the server.",
       flagships: [
         "Grok 3: High-compute STEM reasoning and real-time event synthesis",
         "Grok 3 Mini: Fast analytical and coding assistant"
@@ -721,7 +723,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       icon: <Database className="w-4 h-4 text-emerald-400" />,
       subFeatures: ["rag_analysis", "statistical_inference", "predictive_modeling", "svg_visuals"],
       presets: [
-        "Execute strict RAG semantic search on the document corpus: What is the average index resolution time and how does fault tolerance work?",
+        "Summarize only the key claims, numbers, and explicit constraints present in the document corpus I pasted above, quoting exact lines",
         "Compute two-sample Kolmogorov-Smirnov test and Welch's t-test formulation for comparing user conversion rates across A/B test cohorts",
       ],
     },
@@ -837,6 +839,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
   /*                             EXECUTION HANDLER                              */
   /* -------------------------------------------------------------------------- */
   const handleExecute = async (customQuery?: string) => {
+    if (activeTab === "global_directory") return;
     const textToRun = (customQuery || query).trim();
     if (!textToRun && !documentContent) return;
     if (loading) return;
@@ -882,7 +885,10 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
           subFeature: selectedSubFeature,
           input: textToRun,
           targetLanguage,
-          documentText: selectedPillar === "data_science_rag" ? documentContent : undefined,
+          documentText:
+            selectedPillar === "data_science_rag" && documentContent.trim()
+              ? documentContent.trim()
+              : undefined,
           contextData: { selectedPillar, selectedSubFeature },
         };
       } else {
@@ -992,7 +998,7 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 max-w-6xl mx-auto space-y-6">
       {/* Header Banner */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-white via-indigo-50/70 to-white dark:from-slate-900 dark:via-indigo-950/40 dark:to-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="p-5 rounded-2xl bg-gradient-to-r from-white via-indigo-50/70 to-white dark:from-slate-900 dark:via-indigo-950/40 dark:to-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-xl flex flex-col gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
             <span className="p-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-400 border border-cyan-200 dark:border-cyan-500/30">
@@ -1005,13 +1011,13 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
               🇮🇳 Made in India • Aryan Sharma
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-4xl">
             Conceived and created in India by <strong className="text-slate-900 dark:text-white font-semibold">Aryan Sharma</strong>. 100% real live server-side multi-model intelligence connecting premier Proprietary Frontier Labs and Open-Weight Powerhouses with zero mock data.
           </p>
         </div>
 
         {/* Global Hub Navigation Pills */}
-        <div className="flex flex-wrap items-center p-1 bg-slate-100 dark:bg-slate-900/90 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0 gap-1">
+        <div className="flex flex-wrap items-center p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-xl border border-slate-200 dark:border-slate-800 gap-1.5">
           <button
             onClick={() => setActiveTab("assistants")}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
@@ -1077,6 +1083,17 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
           >
             <Radio className="w-3.5 h-3.5" />
             5. Edge Subsystems
+          </button>
+          <button
+            onClick={() => setActiveTab("global_directory")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === "global_directory"
+                ? "bg-gradient-to-r from-cyan-600 to-emerald-600 text-white shadow-md shadow-cyan-500/20"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            6. Global Directory
           </button>
         </div>
       </div>
@@ -1531,7 +1548,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
                 value={documentContent}
                 onChange={(e) => setDocumentContent(e.target.value)}
                 rows={3}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 text-xs text-slate-900 dark:text-slate-200 font-mono focus:outline-none focus:border-emerald-500"
+                placeholder="Paste your real document, logs, or specification text here to run strict RAG analysis..."
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 text-xs text-slate-900 dark:text-slate-200 font-mono focus:outline-none focus:border-emerald-500 placeholder-slate-400 dark:placeholder-slate-500"
               />
             </div>
           )}
@@ -1627,8 +1645,15 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
       )}
 
       {/* ========================================================================= */}
+      {/*                   TAB 6: GLOBAL SERVICES & SOURCES DIRECTORY              */}
+      {/* ========================================================================= */}
+      {activeTab === "global_directory" && <GlobalSourcesDirectoryPanel />}
+
+      {/* ========================================================================= */}
       {/*                         UNIVERSAL DISPATCH CONSOLE                        */}
       {/* ========================================================================= */}
+      {activeTab !== "global_directory" && (
+      <>
       <div className="p-4 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm dark:shadow-xl">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
@@ -1770,6 +1795,8 @@ Section 3. Spatial & IoT Synchronization: Telemetry feeds from CAN-bus in automo
             </div>
           )}
         </div>
+      )}
+      </>
       )}
     </div>
   );

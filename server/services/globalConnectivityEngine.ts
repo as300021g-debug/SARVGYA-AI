@@ -90,7 +90,13 @@ export interface DataProviderAdapterSpec {
     | "maps"
     | "education"
     | "creative_studio"
-    | "google_ecosystem";
+    | "google_ecosystem"
+    | "space_launches"
+    | "health_medical"
+    | "finance_fx_crypto"
+    | "news_media"
+    | "developer_tools"
+    | "search_geocoding";
   name: string;
   endpointSummary: string;
   refreshIntervalSec: number;
@@ -271,6 +277,115 @@ export const DATA_PROVIDER_REGISTRY: ReadonlyArray<DataProviderAdapterSpec> = [
     rateLimitPolicy: "User-scoped client OAuth access token (never stored statically on server)",
     requiredCredentials: ["firebase-applet-config.json"],
     capabilities: ["firebase_auth", "gmail", "drive", "calendar", "docs", "sheets"],
+  },
+  {
+    id: "space_agencies_launches",
+    domain: "space_launches",
+    name: "Spaceflight News, Launch Library 2 & ESA",
+    endpointSummary: "api.spaceflightnewsapi.net + ll.thespacedevs.com + esa.int RSS (SpaceX, ISRO, NASA, ESA, JAXA, Blue Origin)",
+    refreshIntervalSec: 300,
+    maxFreshnessAgeSec: 1800,
+    freshnessPolicy: "PERIODIC_FEED",
+    rateLimitPolicy: "Public unauthenticated aerospace APIs with failover mirrors",
+    requiredCredentials: [],
+    capabilities: ["spacex_launches", "isro_missions", "esa_news", "blue_origin_rocket_lab"],
+    probeUrl: "https://api.spaceflightnewsapi.net/v4/articles/?limit=3",
+    probeUrls: [
+      "https://api.spaceflightnewsapi.net/v4/articles/?limit=3",
+      "https://www.esa.int/rssfeed/TopNews",
+      "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=3",
+    ],
+  },
+  {
+    id: "health_who_cdc_pubmed",
+    domain: "health_medical",
+    name: "WHO, CDC, PubMed & OpenFDA Health Mesh",
+    endpointSummary: "ghoapi.azureedge.net (WHO) + tools.cdc.gov + eutils.ncbi.nlm.nih.gov (PubMed) + api.fda.gov",
+    refreshIntervalSec: 600,
+    maxFreshnessAgeSec: 3600,
+    freshnessPolicy: "PERIODIC_FEED",
+    rateLimitPolicy: "Official public health APIs & RSS feeds",
+    requiredCredentials: [],
+    capabilities: ["who_indicators", "cdc_alerts", "pubmed_search", "openfda_safety"],
+    probeUrl: "https://tools.cdc.gov/api/v2/resources/media/403372.rss",
+    probeUrls: [
+      "https://tools.cdc.gov/api/v2/resources/media/403372.rss",
+      "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=health&retmode=json&retmax=1",
+      "https://ghoapi.azureedge.net/api/Indicator?$top=1",
+      "https://api.fda.gov/drug/event.json?limit=1",
+    ],
+  },
+  {
+    id: "finance_fx_crypto_coingecko",
+    domain: "finance_fx_crypto",
+    name: "ECB Frankfurter FX & CoinGecko Crypto",
+    endpointSummary: "api.frankfurter.dev (official ECB FX rates) + api.coingecko.com",
+    refreshIntervalSec: 120,
+    maxFreshnessAgeSec: 600,
+    freshnessPolicy: "REALTIME_UPSTREAM",
+    rateLimitPolicy: "Public unauthenticated FX & cryptocurrency spot endpoints",
+    requiredCredentials: [],
+    capabilities: ["live_fx_rates", "crypto_spot_prices", "usd_inr_conversion"],
+    probeUrl: "https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR,EUR,GBP",
+    probeUrls: [
+      "https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR,EUR,GBP",
+      "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd",
+    ],
+  },
+  {
+    id: "news_global_india_rss",
+    domain: "news_media",
+    name: "Global & Indian News Wires (Al Jazeera, BBC, The Hindu, NDTV)",
+    endpointSummary: "Live public RSS feeds from Al Jazeera, BBC, The Hindu, NDTV & ESPN Cricinfo",
+    refreshIntervalSec: 90,
+    maxFreshnessAgeSec: 600,
+    freshnessPolicy: "PERIODIC_FEED",
+    rateLimitPolicy: "Deduplicated SHA-256 RSS ingestion in KnowledgeCollector",
+    requiredCredentials: [],
+    capabilities: ["global_news_rss", "india_news_rss", "cricket_news_rss"],
+    probeUrl: "https://www.aljazeera.com/xml/rss/all.xml",
+    probeUrls: [
+      "https://www.aljazeera.com/xml/rss/all.xml",
+      "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "https://www.thehindu.com/news/national/feeder/default.rss",
+      "https://feeds.feedburner.com/ndtvnews-top-stories",
+    ],
+  },
+  {
+    id: "dev_github_npm_pypi_hn",
+    domain: "developer_tools",
+    name: "GitHub, npm, PyPI & Hacker News",
+    endpointSummary: "api.github.com + registry.npmjs.org + pypi.org + hacker-news.firebaseio.com",
+    refreshIntervalSec: 300,
+    maxFreshnessAgeSec: 1800,
+    freshnessPolicy: "REALTIME_UPSTREAM",
+    rateLimitPolicy: "Public unauthenticated developer registry & community APIs",
+    requiredCredentials: [],
+    capabilities: ["github_repos", "npm_packages", "pypi_packages", "hacker_news_top"],
+    probeUrl: "https://pypi.org/pypi/numpy/json",
+    probeUrls: [
+      "https://pypi.org/pypi/numpy/json",
+      "https://registry.npmjs.org/-/v1/search?text=typescript&size=1",
+      "https://hacker-news.firebaseio.com/v0/topstories.json",
+      "https://api.github.com/repos/torvalds/linux",
+    ],
+  },
+  {
+    id: "search_duckduckgo_osm",
+    domain: "search_geocoding",
+    name: "DuckDuckGo Instant Answers & OpenStreetMap Nominatim",
+    endpointSummary: "api.duckduckgo.com + nominatim.openstreetmap.org",
+    refreshIntervalSec: 300,
+    maxFreshnessAgeSec: 1800,
+    freshnessPolicy: "REALTIME_UPSTREAM",
+    rateLimitPolicy: "Public unauthenticated search & geocoding endpoints",
+    requiredCredentials: [],
+    capabilities: ["instant_answers", "osm_geocoding", "reverse_lookup"],
+    probeUrl: "https://api.duckduckgo.com/?q=ISRO&format=json&no_redirect=1",
+    probeUrls: [
+      "https://api.duckduckgo.com/?q=ISRO&format=json&no_redirect=1",
+      "https://nominatim.openstreetmap.org/search?q=India&format=json&limit=1",
+    ],
   },
 ];
 
@@ -867,6 +982,80 @@ export class GlobalConnectivityEngine {
       };
       this.telemetry.set(spec.id, rec);
       return rec;
+    }
+
+    if (spec.id === "creative_gemini_studio" && candidateUrls.length === 0) {
+      const start = Date.now();
+      try {
+        const { geminiProvider } = await import("../ai/providers/GeminiProvider.ts");
+        const catalog = await geminiProvider.listCatalogModels(false);
+        const latencyMs = Date.now() - start;
+        const ids = catalog.models || [];
+        const imgCount = ids.filter((id) => /image|imagen|banana/i.test(id)).length;
+        const ttsCount = ids.filter((id) => /tts/i.test(id)).length;
+        const musicCount = ids.filter((id) => /lyria/i.test(id)).length;
+        const videoCount = ids.filter((id) => /omni|veo/i.test(id)).length;
+        const liveReady = catalog.verified && (imgCount > 0 || ttsCount > 0);
+        const rec: ProviderTelemetryRecord = {
+          id: spec.id,
+          name: spec.name,
+          category: "world_data_provider",
+          state: liveReady ? "CONNECTED" : "UNAVAILABLE",
+          circuitState: "CLOSED",
+          verifiedLive: liveReady,
+          configured: !hasConfigBlock,
+          authState: liveReady ? "VERIFIED" : "FAILED",
+          latencyMs,
+          lastCheckedAt: nowIso,
+          lastSuccessAt: liveReady ? nowIso : existing?.lastSuccessAt || null,
+          lastFailureAt: liveReady ? existing?.lastFailureAt || null : nowIso,
+          sourceTimestamp: nowIso,
+          retrievalTimestamp: nowIso,
+          freshness: spec.freshnessPolicy,
+          lastError: liveReady ? null : catalog.error || "No live image or TTS models returned by Gemini catalog.",
+          missingCredentials: missing,
+          placeholderVars,
+          invalidVars,
+          rateLimit: { limited: false, retryAfterSec: null, resetAt: null },
+          failureCount: liveReady ? 0 : (existing?.failureCount || 0) + 1,
+          consecutiveFailures: liveReady ? 0 : (existing?.consecutiveFailures || 0) + 1,
+          capabilities: spec.capabilities,
+          detail: liveReady
+            ? `Live Gemini catalog verified: ${imgCount} image, ${ttsCount} TTS, ${musicCount} music, ${videoCount} video models.`
+            : catalog.error || "Gemini creative catalog unverified.",
+        };
+        this.telemetry.set(spec.id, rec);
+        return rec;
+      } catch (err: any) {
+        const rec: ProviderTelemetryRecord = {
+          id: spec.id,
+          name: spec.name,
+          category: "world_data_provider",
+          state: "CONNECTION_ERROR",
+          circuitState: "CLOSED",
+          verifiedLive: false,
+          configured: !hasConfigBlock,
+          authState: "FAILED",
+          latencyMs: Date.now() - start,
+          lastCheckedAt: nowIso,
+          lastSuccessAt: existing?.lastSuccessAt || null,
+          lastFailureAt: nowIso,
+          sourceTimestamp: null,
+          retrievalTimestamp: nowIso,
+          freshness: spec.freshnessPolicy,
+          lastError: err?.message || "Failed to verify Gemini creative model catalog.",
+          missingCredentials: missing,
+          placeholderVars,
+          invalidVars,
+          rateLimit: { limited: false, retryAfterSec: null, resetAt: null },
+          failureCount: (existing?.failureCount || 0) + 1,
+          consecutiveFailures: (existing?.consecutiveFailures || 0) + 1,
+          capabilities: spec.capabilities,
+          detail: err?.message || "Gemini creative catalog probe failed.",
+        };
+        this.telemetry.set(spec.id, rec);
+        return rec;
+      }
     }
 
     if (candidateUrls.length === 0) {

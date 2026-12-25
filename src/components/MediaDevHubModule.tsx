@@ -129,7 +129,7 @@ export const MediaDevHubModule: React.FC<MediaDevHubModuleProps> = ({
   const [devTelemetryLoading, setDevTelemetryLoading] = useState(false);
 
   // PageSpeed Insights state
-  const [psiUrl, setPsiUrl] = useState("https://example.com");
+  const [psiUrl, setPsiUrl] = useState("");
   const [psiStrategy, setPsiStrategy] = useState<"mobile" | "desktop">("mobile");
   const [psiLoading, setPsiLoading] = useState(false);
   const [psiError, setPsiError] = useState<string | null>(null);
