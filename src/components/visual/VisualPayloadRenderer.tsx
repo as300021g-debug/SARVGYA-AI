@@ -4,7 +4,7 @@
 // ============================================================================
 
 import React from "react";
-import { VisualizationErrorBoundary } from "./VisualizationErrorBoundary.tsx";
+import { VisualizationErrorBoundary } from "./VisualizationBoundary.tsx";
 import { ChartRenderer } from "./ChartRenderer.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { InteractiveMap } from "./InteractiveMap.tsx";

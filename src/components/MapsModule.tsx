@@ -20,7 +20,7 @@ import {
   Clock,
 } from "lucide-react";
 import { UniversalMapExplorer } from "./UniversalMapExplorer";
-import { VisualizationErrorBoundary } from "./visual/VisualizationErrorBoundary.tsx";
+import { VisualizationErrorBoundary } from "./visual/VisualizationBoundary.tsx";
 import { validateClientMapsKey } from "../lib/envConfigUtils";
 
 interface LocationItem {

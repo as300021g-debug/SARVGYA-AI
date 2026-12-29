@@ -3,7 +3,7 @@
 // ============================================================================
 
 export * from "./types.ts";
-export * from "./VisualizationErrorBoundary.tsx";
+export * from "./VisualizationBoundary.tsx";
 export * from "./MetricCard.tsx";
 export * from "./LiveStatusPanel.tsx";
 export * from "./ProgressPanel.tsx";

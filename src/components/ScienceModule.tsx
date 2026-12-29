@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { ThreeDViewer } from "./visual/ThreeDViewer.tsx";
 import { ScientificSimulation } from "./visual/ScientificSimulation.tsx";
-import { VisualizationErrorBoundary } from "./visual/VisualizationErrorBoundary.tsx";
+import { VisualizationErrorBoundary } from "./visual/VisualizationBoundary.tsx";
 import { DataFreshnessBadge } from "./visual/DataFreshnessBadge.tsx";
 import { deriveFreshnessStatus } from "../lib/freshnessUtils.ts";
 import { SimpleMarkdownBlock } from "./SimpleMarkdownBlock";

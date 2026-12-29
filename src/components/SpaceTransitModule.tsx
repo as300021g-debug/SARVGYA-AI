@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { TrainTracker } from "./visual/TrainTracker.tsx";
 import { ThreeDViewer } from "./visual/ThreeDViewer.tsx";
-import { VisualizationErrorBoundary } from "./visual/VisualizationErrorBoundary.tsx";
+import { VisualizationErrorBoundary } from "./visual/VisualizationBoundary.tsx";
 import { GlobalEarthPulse } from "./GlobalEarthPulse";
 import { DataFreshnessBadge } from "./visual/DataFreshnessBadge";
 import { deriveFreshnessStatus } from "../lib/freshnessUtils";

@@ -23,7 +23,7 @@ export class VisualizationErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("[VisualizationEngine Error]:", error, errorInfo);
+    console.error("[VisualizationEngine Fault]:", error, errorInfo);
   }
 
   private handleReset = () => {
@@ -40,7 +40,7 @@ export class VisualizationErrorBoundary extends Component<Props, State> {
             <span>{this.props.fallbackTitle || "Visualization Render Fault"}</span>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed font-mono">
-            {this.state.error?.message || "An unexpected error occurred while rendering visual elements."}
+            {this.state.error?.message || "An unexpected fault occurred while rendering visual elements."}
           </p>
           <button
             onClick={this.handleReset}
