@@ -653,9 +653,21 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 5500): Promise<any>
 
 app.get("/api/sources/live-pulse", async (req: Request, res: Response) => {
   const force = req.query.refresh === "true";
-  if (!force && livePulseCache && Date.now() - livePulseCache.fetchedAt < LIVE_PULSE_TTL_MS) {
+  const cacheAgeMs = livePulseCache ? Date.now() - livePulseCache.fetchedAt : Infinity;
+  if (livePulseCache && ((!force && cacheAgeMs < LIVE_PULSE_TTL_MS) || (force && cacheAgeMs < 10_000))) {
     return res.json({ ...livePulseCache.data, cached: true });
   }
+
+  const safeHttpUrl = (raw: unknown): string => {
+    const val = String(raw || "").trim();
+    if (!val) return "";
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "";
+    } catch {
+      return "";
+    }
+  };
 
   const fetchedAt = new Date().toISOString();
   const [fxRes, cryptoRes, spaceNewsRes, launchRes, hnTopRes] = await Promise.allSettled([
@@ -676,9 +688,10 @@ app.get("/api/sources/live-pulse", async (req: Request, res: Response) => {
         4000
       );
       if (item?.title) {
+        const hnUrl = safeHttpUrl(item.url) || `https://news.ycombinator.com/item?id=${Number(item.id) || 0}`;
         hnTopStory = {
           title: String(item.title),
-          url: String(item.url || `https://news.ycombinator.com/item?id=${item.id}`),
+          url: hnUrl,
           score: Number(item.score || 0),
         };
       }
@@ -712,7 +725,7 @@ app.get("/api/sources/live-pulse", async (req: Request, res: Response) => {
     spaceNewsRes.status === "fulfilled" && Array.isArray(spaceNewsRes.value?.results) && spaceNewsRes.value.results[0]
       ? {
           title: String(spaceNewsRes.value.results[0].title || ""),
-          url: String(spaceNewsRes.value.results[0].url || ""),
+          url: safeHttpUrl(spaceNewsRes.value.results[0].url),
           newsSite: String(spaceNewsRes.value.results[0].news_site || ""),
           publishedAt: String(spaceNewsRes.value.results[0].published_at || ""),
         }

@@ -11,13 +11,20 @@ import * as crypto from "crypto";
 import { stripHtml } from "./telemetryFetcher.js";
 
 function decodeRssLink(raw: string): string {
-  return String(raw || "")
+  const decoded = String(raw || "")
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .trim();
+  if (!decoded) return "";
+  try {
+    const parsed = new URL(decoded);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
 }
 
 export interface KnowledgeArticle {
@@ -192,7 +199,10 @@ export class KnowledgeCollectorService {
       const list = Array.from(this.articles.values())
         .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
         .slice(0, 500); // Retain top 500 latest verified articles
-      fs.writeFileSync(STORE_FILE, JSON.stringify(list, null, 2), "utf-8");
+      this.articles = new Map(list.map((item) => [item.id, item]));
+      const tmpFile = `${STORE_FILE}.${process.pid}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(list, null, 2), "utf-8");
+      fs.renameSync(tmpFile, STORE_FILE);
       this.isDirty = false;
     } catch (err) {
       console.warn("[KnowledgeCollector] Error saving knowledge store to disk:", err);
@@ -215,9 +225,11 @@ export class KnowledgeCollectorService {
       const linkMatch = /<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i.exec(itemContent);
       const link = linkMatch ? decodeRssLink(linkMatch[1].trim()) : "";
 
-      // Extract pubDate
+      // Extract pubDate safely (avoid RangeError on malformed RSS timestamps)
       const pubDateMatch = /<pubDate>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/pubDate>/i.exec(itemContent);
-      const publishedAt = pubDateMatch ? new Date(pubDateMatch[1].trim()).toISOString() : new Date().toISOString();
+      const rawPubDate = pubDateMatch ? pubDateMatch[1].trim() : "";
+      const parsedPubMs = rawPubDate ? Date.parse(rawPubDate) : NaN;
+      const publishedAt = Number.isFinite(parsedPubMs) ? new Date(parsedPubMs).toISOString() : new Date().toISOString();
 
       // Extract description
       const descMatch = /<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i.exec(itemContent);

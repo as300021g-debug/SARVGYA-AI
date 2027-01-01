@@ -108,6 +108,17 @@ export const GlobalSourcesDirectoryPanel: React.FC = () => {
     loadLivePulse(false);
   }, [loadLivePulse]);
 
+  useEffect(() => {
+    if (!lookup) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLookup(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lookup]);
+
   const totalCounts = useMemo(() => countGlobalSourcesByStatus(GLOBAL_SOURCE_ENTRIES), []);
 
   const categoryLabelMap = useMemo(() => {
@@ -223,8 +234,10 @@ export const GlobalSourcesDirectoryPanel: React.FC = () => {
             <div className="font-mono font-bold text-slate-900 dark:text-white mt-0.5">
               {pulse?.fx?.rates?.INR ? `₹${pulse.fx.rates.INR.toFixed(2)}` : pulseLoading ? "..." : "Unavailable"}
             </div>
-            <div className="text-[10px] text-slate-500 truncate">
-              {pulse?.fx?.date ? `Date: ${pulse.fx.date}` : "Frankfurter API"}
+            <div className="text-[10px] font-mono text-slate-500 truncate">
+              {pulse?.fx?.rates
+                ? `EUR ${pulse.fx.rates.EUR?.toFixed(2) ?? "-"} • GBP ${pulse.fx.rates.GBP?.toFixed(2) ?? "-"}`
+                : "Frankfurter API"}
             </div>
           </div>
 
@@ -237,8 +250,10 @@ export const GlobalSourcesDirectoryPanel: React.FC = () => {
                 ? "..."
                 : "Unavailable"}
             </div>
-            <div className="text-[10px] font-mono text-slate-500">
-              {pulse?.crypto ? `24h: ${pulse.crypto.btc24h >= 0 ? "+" : ""}${pulse.crypto.btc24h.toFixed(2)}%` : "Spot USD"}
+            <div className="text-[10px] font-mono text-slate-500 truncate">
+              {pulse?.crypto
+                ? `${pulse.crypto.btc24h >= 0 ? "+" : ""}${pulse.crypto.btc24h.toFixed(1)}% • ETH $${Math.round(pulse.crypto.ethUsd).toLocaleString("en-US")}${pulse.crypto.solUsd ? ` • SOL $${Math.round(pulse.crypto.solUsd).toLocaleString("en-US")}` : ""}`
+                : "Spot USD"}
             </div>
           </div>
 
@@ -247,9 +262,21 @@ export const GlobalSourcesDirectoryPanel: React.FC = () => {
             <div className="font-semibold text-slate-900 dark:text-white mt-0.5 truncate" title={pulse?.nextLaunch?.name}>
               {pulse?.nextLaunch?.name || (pulseLoading ? "..." : "Unavailable")}
             </div>
-            <div className="text-[10px] text-slate-500 truncate">
-              {pulse?.nextLaunch?.provider || "Launch Library 2"}
-            </div>
+            {pulse?.spaceHeadline?.url ? (
+              <a
+                href={pulse.spaceHeadline.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block text-[10px] text-cyan-700 dark:text-cyan-400 hover:underline truncate"
+                title={pulse.spaceHeadline.title}
+              >
+                {pulse.spaceHeadline.title}
+              </a>
+            ) : (
+              <div className="text-[10px] text-slate-500 truncate">
+                {pulse?.nextLaunch?.provider || "Launch Library 2"}
+              </div>
+            )}
           </div>
 
           <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 min-w-0">
@@ -504,13 +531,24 @@ export const GlobalSourcesDirectoryPanel: React.FC = () => {
 
       {/* Results Grid */}
       {filteredEntries.length === 0 ? (
-        <div className="p-8 rounded-xl bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+        <div className="p-8 rounded-xl bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 text-center space-y-3">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             No matching sources found
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Try a different keyword or clear the category/status filters.
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedCategory("all");
+              setStatusFilter("all");
+              setSearchQuery("");
+            }}
+            className="inline-flex items-center px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-colors"
+          >
+            Clear all filters
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">

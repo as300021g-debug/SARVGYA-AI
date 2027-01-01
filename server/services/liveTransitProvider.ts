@@ -769,7 +769,7 @@ export async function getLiveStockOHLCV(ticker: string): Promise<StockMarketPayl
 
       const candles: StockCandle[] = [];
       for (let i = 0; i < timestamps.length; i++) {
-        if (opens[i] != null && closes[i] != null) {
+        if (Number.isFinite(timestamps[i]) && opens[i] != null && closes[i] != null) {
           candles.push({
             time: timestamps[i],
             date: new Date(timestamps[i] * 1000).toISOString(),

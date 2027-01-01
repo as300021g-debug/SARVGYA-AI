@@ -138,12 +138,12 @@ export const UniversalHub: React.FC = () => {
     },
     {
       id: "claude",
-      name: "Anthropic Claude Sonnet / 3.7",
+      name: "Anthropic Claude Sonnet 4",
       company: "Anthropic",
       badge: "Constitutional Safety",
       icon: <BrainCircuit className="w-5 h-5 text-purple-600 dark:text-purple-400" />,
       color: "border-purple-400 dark:border-purple-500/40 bg-purple-50 dark:bg-purple-950/20",
-      desc: "Deep constitutional reasoning, epistemic humility, structured long-form writing, and meticulous code refactoring with zero hallucination bias.",
+      desc: "Deep constitutional reasoning, epistemic humility, structured long-form writing, and meticulous code refactoring with careful uncertainty handling.",
       specs: [
         { label: "Reasoning", val: "Constitutional Safeguards & Balance" },
         { label: "Refactoring", val: "Large-Scale Architecture Audits" },
@@ -1017,82 +1017,82 @@ export const UniversalHub: React.FC = () => {
         </div>
 
         {/* Global Hub Navigation Pills */}
-        <div className="flex flex-wrap items-center p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-xl border border-slate-200 dark:border-slate-800 gap-1.5">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-xl border border-slate-200 dark:border-slate-800 gap-1 overflow-x-auto">
           <button
             onClick={() => setActiveTab("assistants")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
               activeTab === "assistants"
                 ? "bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 text-white dark:text-slate-950 shadow-md shadow-cyan-500/20"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
-            <Bot className="w-3.5 h-3.5" />
-            Universal Assistants
+            <Bot className="w-3.5 h-3.5 shrink-0" />
+            Assistants
           </button>
           <button
             onClick={() => setActiveTab("categories")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
               activeTab === "categories"
                 ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white dark:text-slate-950 shadow-md shadow-cyan-500/20"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
-            <BrainCircuit className="w-3.5 h-3.5" />
-            1. Major Categories
+            <BrainCircuit className="w-3.5 h-3.5 shrink-0" />
+            1. Categories
           </button>
           <button
             onClick={() => setActiveTab("architectures")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
               activeTab === "architectures"
                 ? "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-md shadow-indigo-500/20"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
-            <Boxes className="w-3.5 h-3.5" />
-            2. Core AI Types
+            <Boxes className="w-3.5 h-3.5 shrink-0" />
+            2. AI Types
           </button>
           <button
             onClick={() => setActiveTab("ecosystems")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
               activeTab === "ecosystems"
                 ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white dark:text-slate-950 shadow-md shadow-emerald-500/20"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
-            3. Famous Ecosystems
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            3. Ecosystems
           </button>
           <button
             onClick={() => setActiveTab("capabilities")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
               activeTab === "capabilities"
                 ? "bg-gradient-to-r from-amber-500 to-orange-600 text-white dark:text-slate-950 shadow-md shadow-amber-500/20"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
-            <Database className="w-3.5 h-3.5" />
-            4. RAG & Capabilities
+            <Database className="w-3.5 h-3.5 shrink-0" />
+            4. RAG & Tools
           </button>
           <button
             onClick={() => setActiveTab("edge_subsystems")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
               activeTab === "edge_subsystems"
                 ? "bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-md shadow-rose-500/20"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
-            <Radio className="w-3.5 h-3.5" />
-            5. Edge Subsystems
+            <Radio className="w-3.5 h-3.5 shrink-0" />
+            5. Edge Systems
           </button>
           <button
             onClick={() => setActiveTab("global_directory")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 whitespace-nowrap shrink-0 ${
               activeTab === "global_directory"
                 ? "bg-gradient-to-r from-cyan-600 to-emerald-600 text-white shadow-md shadow-cyan-500/20"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
-            <Compass className="w-3.5 h-3.5" />
+            <Compass className="w-3.5 h-3.5 shrink-0" />
             6. Global Directory
           </button>
         </div>
